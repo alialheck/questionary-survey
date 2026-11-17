@@ -4,11 +4,13 @@ storage.py / auth_store.py; the rules here are the same either way).
 
 Anyone can ask for access with a username and a password; the request
 waits as "pending" until the admin approves (or declines) it on the Access
-Requests page, and only approved accounts can sign in. The admin account is
-created on first start from ADMIN_USERNAME and ADMIN_PASSWORD (or
-ADMIN_PASSWORD_HASH) - see config.py.
+Requests page, and only approved accounts can sign in. Sign-up always makes
+a "user" - the only admin is the one created from ADMIN_USERNAME and
+ADMIN_PASSWORD (or ADMIN_PASSWORD_HASH) when the database has no admin yet;
+nothing is created or overwritten once one exists (see init_db).
 
-Passwords are stored as salted PBKDF2-SHA256 hashes. A session is a random
+Passwords are stored as Argon2id hashes. Older PBKDF2-SHA256 hashes still
+sign in and are upgraded to Argon2id at that sign-in. A session is a random
 token in an HttpOnly cookie; the database keeps only its SHA-256, so a
 copy of the database can't be used to sign in.
 """
@@ -22,15 +24,30 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 
+from collections import deque
+
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError
+
 from .auth_store import DuplicateUsername, open_store
 from .config import ADMIN_PASSWORD, ADMIN_PASSWORD_HASH, ADMIN_USERNAME, SESSION_DAYS, USERS_DB_PATH
 
 SESSION_COOKIE = "amel_session"
 
-_ITERATIONS = 390_000
+# Argon2id with OWASP's recommended minimum (19 MiB, 2 passes, 1 lane):
+# about 20 ms on one core, so it stays quick on a 0.2 vCPU container.
+_HASHER = PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1)
+# At most this many hashes at once, so a burst of sign-ins can't use more
+# than ~40 MiB (512 MB containers).
+_HASH_SLOTS = threading.BoundedSemaphore(2)
+
 _USERNAME_RE = re.compile(r"^[A-Za-z0-9._-]{3,32}$")
-MIN_PASSWORD_LENGTH = 6
+MIN_PASSWORD_LENGTH = 8
 MAX_PASSWORD_LENGTH = 200
+
+# Sign-ups (access requests) one address can send per hour, and everyone together.
+_SIGNUPS_PER_ADDRESS = 5
+_SIGNUPS_PER_HOUR = 30
 
 # Too many wrong passwords from one address - or for one username, since an
 # address behind a proxy can be faked - locks it out for a while.
@@ -50,6 +67,11 @@ class TooManyAttempts(AuthError):
     """Sign-in refused because of too many recent wrong passwords."""
 
 
+class SetupError(Exception):
+    """There's no admin account and nothing to create one from (or what's
+    given can't be used). The app refuses to start until it's fixed."""
+
+
 def _now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -57,36 +79,63 @@ def _now() -> datetime:
 _ready = False
 _ready_lock = threading.Lock()
 _store = None
+admin_created = False  # this process made the admin account (first start)
 
 
 def init_db():
-    """Opens the storage, creating the tables/indexes and the admin account
-    if they don't exist yet. Returns the store."""
+    """Opens the storage, creating the tables/indexes - and, only when there
+    is no admin at all yet, the admin account from ADMIN_USERNAME and
+    ADMIN_PASSWORD / ADMIN_PASSWORD_HASH. An existing admin is never changed,
+    so restarts with other values leave it alone. Raises SetupError when an
+    admin is needed and can't be made. Returns the store."""
     global _ready, _store
     with _ready_lock:
         if not _ready:
             store = open_store(USERS_DB_PATH)
             store.setup()
             if not store.admin_exists():
-                store.add_user(
-                    username=ADMIN_USERNAME,
-                    password_hash=hash_password(ADMIN_PASSWORD) if ADMIN_PASSWORD else ADMIN_PASSWORD_HASH,
-                    role="admin", status="approved",
-                    requested_at=_now().isoformat(), decided_at=_now().isoformat(), decided_by="setup",
-                )
+                _create_admin(store)
             _store, _ready = store, True
         return _store
+
+
+def _create_admin(store) -> None:
+    username = ADMIN_USERNAME.strip()
+    if not username:
+        raise SetupError("ADMIN_USERNAME is empty - set the admin's username.")
+    if ADMIN_PASSWORD:
+        if len(ADMIN_PASSWORD) < MIN_PASSWORD_LENGTH:
+            raise SetupError(f"ADMIN_PASSWORD needs at least {MIN_PASSWORD_LENGTH} characters.")
+        password_hash = hash_password(ADMIN_PASSWORD)
+    elif ADMIN_PASSWORD_HASH:
+        if not is_password_hash(ADMIN_PASSWORD_HASH):
+            raise SetupError("ADMIN_PASSWORD_HASH isn't a hash this app makes - create one with "
+                             "python -m scripts.hash_password.")
+        password_hash = ADMIN_PASSWORD_HASH
+    else:
+        raise SetupError("There is no admin account yet: set ADMIN_PASSWORD (or ADMIN_PASSWORD_HASH) as a "
+                         "runtime environment variable to create it. Once the admin exists it can be removed.")
+    global admin_created
+    try:
+        store.add_user(
+            username=username, password_hash=password_hash, role="admin", status="approved",
+            requested_at=_now().isoformat(), decided_at=_now().isoformat(), decided_by="setup",
+        )
+    except DuplicateUsername:
+        raise SetupError(f'A non-admin account is already called "{username}" - choose another ADMIN_USERNAME.')
+    admin_created = True
 
 
 # ---------------------------------------------------------------- passwords
 
 def hash_password(password: str) -> str:
-    salt = secrets.token_hex(16)
-    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), bytes.fromhex(salt), _ITERATIONS)
-    return f"pbkdf2_sha256${_ITERATIONS}${salt}${digest.hex()}"
+    """An Argon2id hash ($argon2id$v=19$m=19456,t=2,p=1$...)."""
+    with _HASH_SLOTS:
+        return _HASHER.hash(password)
 
 
-def verify_password(password: str, stored: str) -> bool:
+def _verify_pbkdf2(password: str, stored: str) -> bool:
+    """Hashes made before Argon2id: pbkdf2_sha256$iterations$salt$digest."""
     try:
         algorithm, iterations, salt, expected = stored.split("$")
         if algorithm != "pbkdf2_sha256":
@@ -95,6 +144,40 @@ def verify_password(password: str, stored: str) -> bool:
     except (ValueError, TypeError):
         return False
     return hmac.compare_digest(digest.hex(), expected)
+
+
+def verify_password(password: str, stored: str) -> bool:
+    if not isinstance(stored, str):
+        return False
+    with _HASH_SLOTS:
+        if stored.startswith("$argon2"):
+            try:
+                return _HASHER.verify(stored, password)
+            except (VerificationError, InvalidHashError):
+                return False
+        return _verify_pbkdf2(password, stored)
+
+
+def needs_rehash(stored: str) -> bool:
+    """True for an older PBKDF2 hash, or an Argon2 one with weaker settings."""
+    if not stored.startswith("$argon2"):
+        return True
+    try:
+        return _HASHER.check_needs_rehash(stored)
+    except InvalidHashError:
+        return True
+
+
+def is_password_hash(value: str) -> bool:
+    """A hash verify_password can read (for ADMIN_PASSWORD_HASH)."""
+    if value.startswith("$argon2id$"):
+        try:
+            _HASHER.check_needs_rehash(value)
+            return True
+        except InvalidHashError:
+            return False
+    parts = value.split("$")
+    return len(parts) == 4 and parts[0] == "pbkdf2_sha256" and parts[1].isdigit()
 
 
 def _check_new_password(password: str, label: str = "The password") -> None:
@@ -106,7 +189,15 @@ def _check_new_password(password: str, label: str = "The password") -> None:
 
 # Checked against when the username doesn't exist, so a wrong username takes
 # as long as a wrong password and the two can't be told apart by timing.
-_DUMMY_HASH = hash_password(secrets.token_hex(8))
+# Made on first use, not at import, to keep start-up quick.
+_dummy_hash = None
+
+
+def _dummy() -> str:
+    global _dummy_hash
+    if _dummy_hash is None:
+        _dummy_hash = hash_password(secrets.token_hex(8))
+    return _dummy_hash
 
 
 # ---------------------------------------------------------------- lockout
@@ -147,6 +238,25 @@ def _clear_failures(address: str, username: str = "") -> None:
             _failures.pop(key, None)
 
 
+_signups = {}  # "ip:<address>" or "*" (everyone) -> times of recent sign-ups
+
+
+def _check_signup_rate(address: str) -> None:
+    """Stops one address - and everyone together - from flooding the admin
+    with access requests."""
+    cutoff = time.monotonic() - 3600
+    keys = ((f"ip:{address}", _SIGNUPS_PER_ADDRESS), ("*", _SIGNUPS_PER_HOUR))
+    with _failures_lock:
+        for key, limit in keys:
+            times = _signups.setdefault(key, deque())
+            while times and times[0] < cutoff:
+                times.popleft()
+            if len(times) >= limit:
+                raise TooManyAttempts("Too many access requests right now. Try again in an hour.")
+        for key, _ in keys:
+            _signups[key].append(time.monotonic())
+
+
 # ---------------------------------------------------------------- accounts
 
 def _public(user: dict) -> dict:
@@ -157,14 +267,16 @@ def _name(username: Optional[str]) -> str:
     return (username or "").strip()[:64]
 
 
-def request_access(username: str, password: str) -> dict:
-    """Sign-up: stores a pending account for the admin to approve."""
+def request_access(username: str, password: str, address: str = "unknown") -> dict:
+    """Sign-up: stores a pending "user" account for the admin to approve.
+    The role and status are fixed here - nothing in the request sets them."""
     store = init_db()
     username = (username or "").strip()
     password = password or ""
     if not _USERNAME_RE.match(username):
         raise AuthError("The username needs 3 to 32 letters, numbers, dots, dashes or underscores, with no spaces.")
     _check_new_password(password)
+    _check_signup_rate(address)
     try:
         user = store.add_user(
             username=username, password_hash=hash_password(password), role="user", status="pending",
@@ -182,10 +294,12 @@ def login(username: str, password: str, address: str) -> str:
     _check_lockout(address, username)
     user = store.user_by_name(username) if username else None
     password = (password or "")[:MAX_PASSWORD_LENGTH]
-    if not verify_password(password, user["password_hash"] if user else _DUMMY_HASH) or user is None:
+    if not verify_password(password, user["password_hash"] if user else _dummy()) or user is None:
         _record_failure(address, username)
         raise AuthError("Wrong username or password.")
     _clear_failures(address, username)
+    if needs_rehash(user["password_hash"]):
+        store.update_user(user["id"], password_hash=hash_password(password))
     if user["status"] == "pending":
         raise AuthError("Your access request is waiting for the admin's approval.")
     if user["status"] == "declined":

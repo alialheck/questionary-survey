@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from app import auth
 from app.main import app
 
-ADMIN = {"username": "alialheck", "password": "262541300"}
+ADMIN = {"username": "test.admin", "password": "test-admin-pass"}
 
 
 class _AuthCase(unittest.TestCase):
@@ -27,6 +27,7 @@ class _AuthCase(unittest.TestCase):
         self.addCleanup(patcher.stop)
         auth._ready = False
         auth._failures.clear()
+        auth._signups.clear()
         self.addCleanup(setattr, auth, "_ready", False)
 
     def client(self):
@@ -99,12 +100,12 @@ class AdminAccountTest(_AuthCase):
         admin = self.signed_in(ADMIN)
         cookie = admin.cookies.get(auth.SESSION_COOKIE)
         self.assertTrue(cookie)
-        self.assertEqual(admin.get("/api/auth/me").json(), {"username": "alialheck", "role": "admin", "pending": 0})
+        self.assertEqual(admin.get("/api/auth/me").json(), {"username": "test.admin", "role": "admin", "pending": 0})
         self.assertEqual(admin.get("/scoring.html").status_code, 200)
         self.assertEqual(admin.get("/admin.html").status_code, 200)
 
     def test_wrong_password_and_unknown_user_get_the_same_answer(self):
-        wrong = self.client().post("/api/auth/login", json={"username": "alialheck", "password": "nope"})
+        wrong = self.client().post("/api/auth/login", json={"username": "test.admin", "password": "nope"})
         unknown = self.client().post("/api/auth/login", json={"username": "nobody", "password": "nope"})
         self.assertEqual(wrong.status_code, 400)
         self.assertEqual(wrong.json(), unknown.json())
@@ -115,13 +116,13 @@ class AdminAccountTest(_AuthCase):
         token = admin.cookies.get(auth.SESSION_COOKIE)
         with closing(sqlite3.connect(self.db)) as conn:
             dump = "\n".join(conn.iterdump())
-        for secret in ("262541300", "secret123", token):
+        for secret in ("test-admin-pass", "secret123", token):
             self.assertNotIn(secret, dump)
 
     def test_too_many_wrong_passwords_lock_the_address_out(self):
         client = self.client()
         for _ in range(8):
-            client.post("/api/auth/login", json={"username": "alialheck", "password": "nope"})
+            client.post("/api/auth/login", json={"username": "test.admin", "password": "nope"})
         res = client.post("/api/auth/login", json=ADMIN)
         self.assertEqual(res.status_code, 429)
 
@@ -153,7 +154,7 @@ class ChangePasswordTest(_AuthCase):
         admin = self.signed_in(ADMIN)
         wrong = admin.post("/api/auth/password", json={"current_password": "nope", "new_password": "newpass99"})
         self.assertEqual(wrong.status_code, 400)
-        short = admin.post("/api/auth/password", json={"current_password": "262541300", "new_password": "123"})
+        short = admin.post("/api/auth/password", json={"current_password": "test-admin-pass", "new_password": "123"})
         self.assertEqual(short.status_code, 400)
         self.signed_in(ADMIN)
 
@@ -220,7 +221,7 @@ class ForgotPasswordTest(_AuthCase):
 
     def test_unknown_pending_and_admin_accounts_cannot_ask(self):
         self.client().post("/api/auth/signup", json={"username": "newbie", "password": "secret123"})
-        for username in ("nobody", "newbie", "alialheck"):
+        for username in ("nobody", "newbie", "test.admin"):
             res = self.client().post("/api/auth/reset-request", json={"username": username})
             self.assertEqual(res.status_code, 400, username)
 
@@ -272,7 +273,7 @@ class AccessRequestTest(_AuthCase):
         self.client().post("/api/auth/signup", json={"username": "Field.Worker", "password": "secret123"})
         res = self.client().post("/api/auth/signup", json={"username": "field.worker", "password": "another1"})
         self.assertEqual(res.status_code, 400)
-        res = self.client().post("/api/auth/signup", json={"username": "ALIALHECK", "password": "another1"})
+        res = self.client().post("/api/auth/signup", json={"username": "TEST.ADMIN", "password": "another1"})
         self.assertEqual(res.status_code, 400)
 
     def test_bad_usernames_and_short_passwords_are_refused(self):

@@ -173,8 +173,8 @@ Secrets go only into Northflank, never into Git.
    | `AI_PROVIDER` | `openrouter` | |
    | `OPENROUTER_API_KEY` | the key from step 2 | **yes** |
    | `OPENROUTER_MODEL` | `google/gemma-4-26b-a4b-it:free` | |
-   | `ADMIN_USERNAME` | `alialheck` | |
-   | `ADMIN_PASSWORD` | the admin password. Only used if the database has no admin yet; see step 7. | **yes** |
+   | `ADMIN_USERNAME` | `ali al heck` | |
+   | `ADMIN_PASSWORD` | the admin password (at least 8 characters). Only used on the first start, to create the admin; remove it afterwards. | **yes** |
    | `KOBO_TOKEN` | your KoboToolbox API key (the value in your local `backend/.env`) | **yes** |
    | `KOBO_SERVER` | `https://eu.kobotoolbox.org` | |
    | `COOKIE_SECURE` | `true` | |
@@ -182,7 +182,9 @@ Secrets go only into Northflank, never into Git.
 
    - **Admin password without the plain text:** instead of `ADMIN_PASSWORD`,
      you can run `python -m scripts.hash_password` in `backend/` and store the
-     printed hash as `ADMIN_PASSWORD_HASH`.
+     printed Argon2id hash (`$argon2id$...`) as `ADMIN_PASSWORD_HASH`.
+   - **These must be runtime variables.** A secret group of type *Build* (or
+     variables added as *build arguments*) never reaches the running app.
    - **Optional limits:** these have safe defaults. See the
      **Settings reference** at the end of this guide.
 4. Under **Restrict to specific services**, choose the service you create in
@@ -233,8 +235,9 @@ it twice changes nothing the second time.
 
 - **Do this before the service's first start** (step 6). Your current admin
   password then carries over.
-- **If the app has already started**, it has created its own `alialheck` from
-  `ADMIN_PASSWORD`. The copy keeps that one and copies everyone else.
+- **If the app has already started**, it has created its own admin from
+  `ADMIN_USERNAME` / `ADMIN_PASSWORD`. The copy keeps that one and copies
+  everyone else.
 
 1. **Back up first.** Copy these two folders somewhere safe:
    - `backend/data/auth`
@@ -299,8 +302,10 @@ Only when you're ready, create (or redeploy) the service from step 6. Watch the
 build and then the runtime logs.
 
 1. **Logs should show** `Uvicorn running on http://0.0.0.0:8000`.
-   - `Can't start in production: set ADMIN_PASSWORD ...` means the secret is
-     missing (step 5).
+   - `Can't start: There is no admin account yet: set ADMIN_PASSWORD ...`
+     means the database has no admin and the app can't see `ADMIN_PASSWORD`
+     (step 5) - see Troubleshooting.
+   - `Created the admin account 'ali al heck'` means the first start worked.
    - A warning about `MONGODB_URI` means the addon link or alias is wrong.
 2. **Open** `https://<your address>/health`. It should show `{"status":"ok"}`.
 3. **Open** `https://<your address>/health/ready`. It should show
@@ -317,9 +322,9 @@ build and then the runtime logs.
 ### After the first deploy
 
 - **Change the admin password** in the app (profile → Change password).
-- **Remove the `ADMIN_PASSWORD` secret** (or replace it with
-  `ADMIN_PASSWORD_HASH`). The admin already exists, so it's no longer used,
-  but a stored plain password is one more thing that can leak.
+- **Remove the `ADMIN_PASSWORD` secret.** The admin now exists in MongoDB, so
+  the app starts without it, and a restart never overwrites the admin. The
+  log reminds you while it's still set.
 - **Updating the app:** push to `main` and Northflank rebuilds and redeploys.
   The data in MongoDB stays.
 
@@ -332,11 +337,11 @@ comments. A blank value means "use the default".
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `APP_ENV` | `development` (image: `production`) | `production` turns the API docs off, and the app refuses to start without an admin secret. |
+| `APP_ENV` | `development` (image: `production`) | `production` turns the API docs off and refuses unsafe cookie/CORS settings. |
 | `MONGODB_URI` | empty | **Secret.** MongoDB connection string. Empty means SQLite and files. |
 | `MONGODB_DB` | `amel_survey` | Database name |
-| `ADMIN_USERNAME` | `alialheck` | Admin created when there is no admin yet |
-| `ADMIN_PASSWORD` / `ADMIN_PASSWORD_HASH` | dev default locally | **Secret.** Required in production. |
+| `ADMIN_USERNAME` | `admin` | Admin created when there is no admin yet |
+| `ADMIN_PASSWORD` / `ADMIN_PASSWORD_HASH` | none | **Secret.** Needed only while the database has no admin (first start); never overwrites an existing admin. There is no default password. |
 | `SESSION_DAYS` | `7` | How long a sign-in lasts |
 | `COOKIE_SECURE` | `auto` | Sign-in cookie only over HTTPS. Use `true` in the cloud. |
 | `CORS_ALLOW_ORIGINS` | empty | Other sites allowed to call the API. Leave empty. |
@@ -412,7 +417,9 @@ python -m unittest discover -s tests -t .
 | Symptom | Cause / fix |
 |---|---|
 | Build fails on `pip install` | Network hiccup. Redeploy, or check the build log for the failing package. |
-| `Can't start in production: set ADMIN_PASSWORD...` | Add `ADMIN_PASSWORD` (or `ADMIN_PASSWORD_HASH`) to the secret group. |
+| `Can't start: There is no admin account yet: set ADMIN_PASSWORD...` | The app can't see `ADMIN_PASSWORD`. Check: (1) the key is spelled exactly `ADMIN_PASSWORD` and the value isn't empty; (2) it's a **runtime** variable (secret group type *Runtime*, not *Build*); (3) the secret group is linked to **this service** under *Restrict to specific services* (or not restricted). Redeploy after fixing. |
+| `Can't start: ADMIN_PASSWORD needs at least 8 characters` | Use a longer password. |
+| `Request blocked: it didn't come from this site's pages` | A change was sent from another site (CSRF protection). If you use a custom domain, set `APP_PUBLIC_URL` to it. |
 | `/health/ready` gives 503 with `ServerSelectionTimeoutError` | The app can't reach MongoDB. Check the addon is running, and that `MONGODB_URI` is linked to the **service** and is the `mongoSrv` value. |
 | Sign-in works but you're signed out on every page | The cookie is HTTPS-only but the page is HTTP. Use the `https://` address. |
 | "Today's free AI requests are used up" | The daily free quota is spent. It resets within 24 hours. Translation keeps whatever it finished. |

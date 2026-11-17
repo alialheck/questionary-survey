@@ -9,5 +9,6 @@ pymupdf>=1.24,<2  # reads uploaded PDFs on the Pre/Post page (fpdf2 above only w
 python-pptx>=1.0,<2  # reads uploaded PowerPoint (.pptx) files on the Pre/Post page
 requests>=2.31,<3
 python-dotenv>=1.0,<2
+argon2-cffi>=23.1,<26  # Argon2id password hashes (auth.py)
 python-multipart>=0.0.9
 pymongo>=4.6,<5  # cloud storage when MONGODB_URI is set (storage.py)

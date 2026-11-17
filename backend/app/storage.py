@@ -42,6 +42,10 @@ def database():
                 serverSelectionTimeoutMS=5000,
                 connectTimeoutMS=5000,
                 socketTimeoutMS=20000,
+                # One client for the whole process (connections are reused);
+                # a small pool suits one worker on 0.2 vCPU / 512 MB.
+                maxPoolSize=10,
+                maxIdleTimeMS=300000,
             )
             _database = client[MONGODB_DB]
         return _database

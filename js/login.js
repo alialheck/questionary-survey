@@ -18,6 +18,7 @@
     signupAlert: $("#signupAlert"),
     signupUsername: $("#signupUsername"),
     signupPassword: $("#signupPassword"),
+    signupConfirm: $("#signupConfirm"),
     btnSignup: $("#btnSignup"),
     btnSignupLabel: $("#btnSignupLabel"),
     signupDone: $("#signupDone"),
@@ -169,9 +170,15 @@
     event.preventDefault();
     const username = dom.signupUsername.value.trim();
     const password = dom.signupPassword.value;
-    if (!username || !password) {
-      showAlert(dom.signupAlert, "Choose a username and a password.");
-      (username ? dom.signupPassword : dom.signupUsername).focus();
+    // The same rules the server checks, so mistakes show at once.
+    const problem = !username || !password ? ["Choose a username and a password.", username ? dom.signupPassword : dom.signupUsername]
+      : !/^[A-Za-z0-9._-]{3,32}$/.test(username) ? ["The username needs 3 to 32 letters, numbers, dots, dashes or underscores, with no spaces.", dom.signupUsername]
+      : password.length < 8 ? ["The password needs at least 8 characters.", dom.signupPassword]
+      : password !== dom.signupConfirm.value ? ["The two passwords aren't the same.", dom.signupConfirm]
+      : null;
+    if (problem) {
+      showAlert(dom.signupAlert, problem[0]);
+      problem[1].focus();
       return;
     }
     dom.btnSignup.disabled = true;

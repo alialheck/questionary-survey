@@ -32,6 +32,8 @@ CREATE TABLE IF NOT EXISTS sessions (
     created_at TEXT NOT NULL,
     expires_at TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id);
+CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions (expires_at);
 
 -- "Forgot password": one request per account at a time. The code goes to
 -- the person who asked (only its hash is kept), so once the admin approves,
@@ -209,9 +211,16 @@ class MongoStore:
         return {key: doc.get("_id") if key == "id" else doc.get(key) for key in RESET_FIELDS}
 
     def setup(self) -> None:
+        # Every query above has an index: sign-in by username, the session on
+        # each request (its _id), the admin check, the pending counts and the
+        # clean-up of expired sessions. create_index is a no-op when it exists.
         self.users.create_index("username_key", unique=True)
+        self.users.create_index("role")
+        self.users.create_index("status")
         self.sessions.create_index("user_id")
+        self.sessions.create_index("expires_at")
         self.resets.create_index("user_id", unique=True)
+        self.resets.create_index("status")
 
     # users
     def admin_exists(self) -> bool:

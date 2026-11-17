@@ -12,10 +12,13 @@ FROM python:3.12-slim
 
 # The image is for the cloud: production rules (docker-compose.yml switches
 # them off for local use) and Gemma 4 on OpenRouter, free models only.
+# MALLOC_ARENA_MAX=2 stops each worker thread from growing its own memory
+# arena - a real saving on a 512 MB container.
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    MALLOC_ARENA_MAX=2 \
     APP_ENV=production \
     AI_PROVIDER=openrouter \
     PORT=8000

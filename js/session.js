@@ -36,6 +36,14 @@
     document.getElementById("userMenuRole").textContent = me.role === "admin" ? "Admin" : "Approved user";
     if (button) button.title = "Signed in as " + me.username;
 
+    // Admin-only controls start hidden; the server refuses them for
+    // everyone else anyway - this only keeps users from seeing dead buttons.
+    if (me.role === "admin") {
+      Array.prototype.forEach.call(document.querySelectorAll("[data-admin-only]"), function (node) {
+        node.hidden = false;
+      });
+    }
+
     // Admin: "Access requests" in the profile menu, and a red dot on the
     // profile while anyone is waiting.
     var adminLink = document.getElementById("menuAdmin");
@@ -127,7 +135,7 @@
       '      <input class="logic-control" type="password" id="pwCurrent" autocomplete="current-password"></div>' +
       '    <div class="field"><label class="field-label" for="pwNew">New password</label>' +
       '      <input class="logic-control" type="password" id="pwNew" autocomplete="new-password">' +
-      '      <p class="field-hint">At least 6 characters.</p></div>' +
+      '      <p class="field-hint">At least 8 characters.</p></div>' +
       '  </div>' +
       '  <div class="modal-foot">' +
       '    <button type="button" class="btn btn-secondary btn-sm" data-pw-cancel>Cancel</button>' +
@@ -165,7 +173,7 @@
     form.addEventListener("submit", function (event) {
       event.preventDefault();
       if (!current.value || !next.value) return showError("Fill in both passwords.");
-      if (next.value.length < 6) return showError("The new password needs at least 6 characters.");
+      if (next.value.length < 8) return showError("The new password needs at least 8 characters.");
       save.disabled = true;
       realFetch("/api/auth/password", {
         method: "POST",

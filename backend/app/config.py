@@ -63,16 +63,16 @@ USERS_DB_PATH = Path(env(
 APP_ENV = env("APP_ENV", "development").strip().lower()
 IS_PRODUCTION = APP_ENV == "production"
 
-# The admin account created on first start, when the users database has no
-# admin yet: ADMIN_PASSWORD (a secret, hashed on start) or a ready
-# ADMIN_PASSWORD_HASH. Changing these later doesn't touch an existing admin.
-# The hash below is only the local development default.
-ADMIN_USERNAME = env("ADMIN_USERNAME", "alialheck")
+# The admin account, created only when the users database has no admin yet
+# (first start): ADMIN_USERNAME plus ADMIN_PASSWORD (a secret, hashed with
+# Argon2id on start) or a ready ADMIN_PASSWORD_HASH from
+# `python -m scripts.hash_password`. There is no default password: with no
+# admin and neither of these, the app refuses to start. Once the admin
+# exists these are never used again (a restart never overwrites it), so the
+# password secret can be removed.
+ADMIN_USERNAME = env("ADMIN_USERNAME", "admin")
 ADMIN_PASSWORD = env("ADMIN_PASSWORD", "")
-_DEV_ADMIN_PASSWORD_HASH = (
-    "pbkdf2_sha256$390000$7d423589d50055ecadf78531f011ef76$1cc69c4bc37000d867668d53c1a963c6fc79e1a8f4931e04d9acafc7a2257651"
-)
-ADMIN_PASSWORD_HASH = env("ADMIN_PASSWORD_HASH", "" if IS_PRODUCTION else _DEV_ADMIN_PASSWORD_HASH)
+ADMIN_PASSWORD_HASH = env("ADMIN_PASSWORD_HASH", "")
 
 # How long a sign-in lasts before the user has to sign in again.
 SESSION_DAYS = int(env("SESSION_DAYS", "7"))
@@ -94,10 +94,15 @@ AI_USER_REQUESTS_PER_MINUTE = int(env("AI_USER_REQUESTS_PER_MINUTE", "6"))
 
 
 def production_problems() -> list:
-    """What stops a safe production start (the app refuses to start)."""
-    if IS_PRODUCTION and not (ADMIN_PASSWORD or ADMIN_PASSWORD_HASH):
-        return ["set ADMIN_PASSWORD (or ADMIN_PASSWORD_HASH) as a secret"]
-    return []
+    """Settings that would make production unsafe (the app refuses to start).
+    Whether an admin can be created is checked at start-up against the
+    database (auth.init_db): it's only needed while there is no admin."""
+    problems = []
+    if IS_PRODUCTION and COOKIE_SECURE in ("false", "0", "no"):
+        problems.append("COOKIE_SECURE=false would send the sign-in cookie without HTTPS - remove it")
+    if IS_PRODUCTION and "*" in CORS_ALLOW_ORIGINS:
+        problems.append('CORS_ALLOW_ORIGINS="*" lets any website call the API - list the exact origins or leave it empty')
+    return problems
 
 
 def production_warnings() -> list:

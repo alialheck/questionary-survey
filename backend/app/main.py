@@ -1,12 +1,14 @@
 import base64
+import hashlib
 import json
 import logging
 import re
 import zipfile
+from contextlib import asynccontextmanager
 from datetime import datetime
 from io import BytesIO
 from typing import List, Optional, Tuple
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -26,7 +28,6 @@ from . import (
     localization,
     ollama_split,
     ollama_translate,
-    pdf_export,
     pre_post_export,
     questionnaire_export,
     scoring,
@@ -35,6 +36,8 @@ from . import (
 )
 from .xlsform_export import XLSFormValidationError, build_xlsform_workbook
 from .config import (
+    ADMIN_PASSWORD,
+    ADMIN_PASSWORD_HASH,
     AI_USER_REQUESTS_PER_MINUTE,
     BASE_DIR,
     COOKIE_SECURE,
@@ -58,14 +61,42 @@ from .models import AssessmentResult, AssessmentSubmission, GroupDetail, GroupSu
 
 log = logging.getLogger("amel")
 
-# A production start without its secrets stops here, with the reason,
-# instead of running with development defaults.
-if production_problems():
-    raise RuntimeError("Can't start in production: " + "; ".join(production_problems()))
-for _warning in production_warnings():
-    log.warning(_warning)
+# The pages and assets the app serves (index.html, css/, js/, img/).
+FRONTEND_DIR = BASE_DIR.parent
+
+
+def _prepare_accounts() -> None:
+    """Opens the accounts storage and creates the admin if there is none yet."""
+    auth.init_db()
+    if auth.admin_created:
+        log.warning("Created the admin account %r. You can now remove ADMIN_PASSWORD / ADMIN_PASSWORD_HASH "
+                    "from the environment - it is never used again.", auth.ADMIN_USERNAME.strip())
+    elif ADMIN_PASSWORD or ADMIN_PASSWORD_HASH:
+        log.warning("ADMIN_PASSWORD / ADMIN_PASSWORD_HASH is set but the admin account already exists, so it "
+                    "isn't used (an existing admin is never overwritten) - remove it from the environment.")
+
+
+@asynccontextmanager
+async def _lifespan(_app):
+    # Unsafe production settings, or no admin and nothing to create one from:
+    # refuse to start, with the reason in the log, instead of running half set up.
+    problems = production_problems()
+    if problems:
+        raise RuntimeError("Can't start in production: " + "; ".join(problems))
+    for warning in production_warnings():
+        log.warning(warning)
+    try:
+        await run_in_threadpool(_prepare_accounts)
+    except auth.SetupError as error:
+        raise RuntimeError(f"Can't start: {error}") from None
+    except Exception as error:  # the database is down: start anyway, pages answer 503 until it's back
+        log.warning("Can't reach the accounts storage at start-up (%s) - retrying on each request.",
+                    type(error).__name__)
+    yield
+
 
 app = FastAPI(
+    lifespan=_lifespan,
     title="Livelihood Program Survey Management API",
     description="Serves sectors, indicator groups, indicators and questions parsed from the reference workbook, and generates downloadable .xlsx questionnaires from a chosen set of questions.",
     version="1.0.0",
@@ -111,6 +142,10 @@ async def require_sign_in(request: Request, call_next):
 
     try:
         user = await run_in_threadpool(auth.user_for_session, request.cookies.get(auth.SESSION_COOKIE))
+    except auth.SetupError as error:
+        log.error("Setup incomplete: %s", error)
+        return JSONResponse({"detail": "The app isn't set up yet - the administrator has to finish its settings."},
+                            status_code=503)
     except Exception:  # the database is down - say so instead of a bare 500
         log.exception("Can't check the session")
         return JSONResponse({"detail": "The database can't be reached right now - try again in a moment."}, status_code=503)
@@ -133,9 +168,74 @@ async def require_sign_in(request: Request, call_next):
     return response
 
 
+# ---- cross-site request forgery
+# The session cookie is SameSite=Lax, and on top of that anything that
+# changes data has to come from this site's own pages: a browser always says
+# where a cross-site request comes from (Origin, or at least Referer), so one
+# naming another site is refused. Requests with neither (scripts, curl) can't
+# carry the victim's cookie in the first place.
+_UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+def _origin_of(url: str) -> str:
+    parsed = urlparse(url)
+    return f"{parsed.scheme}://{parsed.netloc}".lower() if parsed.scheme and parsed.netloc else ""
+
+
+_TRUSTED_ORIGINS = {_origin_of(origin) for origin in CORS_ALLOW_ORIGINS} | (
+    {_origin_of(ai_client.APP_PUBLIC_URL)} if ai_client.APP_PUBLIC_URL else set())
+
+
+def _from_this_site(request: Request) -> bool:
+    source = request.headers.get("origin") or request.headers.get("referer")
+    if not source:
+        return True
+    if source == "null":
+        return False
+    origin = _origin_of(source)
+    hosts = {request.headers.get("host", "").lower(), request.headers.get("x-forwarded-host", "").lower()} - {""}
+    return urlparse(origin).netloc in hosts or origin in _TRUSTED_ORIGINS
+
+
+@app.middleware("http")
+async def reject_cross_site(request: Request, call_next):
+    if request.method in _UNSAFE_METHODS and not _from_this_site(request):
+        return JSONResponse({"detail": "Request blocked: it didn't come from this site's pages."}, status_code=403)
+    return await call_next(request)
+
+
+# ---- content security policy
+# Scripts only from this site, plus the small inline scripts the pages carry
+# (allowed by hash, read from the pages at start - so editing one keeps
+# working after a restart). Fonts come from Google Fonts.
+def _inline_script_hashes() -> List[str]:
+    hashes = set()
+    for page in FRONTEND_DIR.glob("*.html"):
+        for body in re.findall(r"<script>(.*?)</script>", page.read_text(encoding="utf-8"), re.S):
+            body = body.replace("\r\n", "\n").replace("\r", "\n")  # as the browser reads it
+            hashes.add("'sha256-" + base64.b64encode(hashlib.sha256(body.encode("utf-8")).digest()).decode() + "'")
+    return sorted(hashes)
+
+
+CONTENT_SECURITY_POLICY = "; ".join([
+    "default-src 'self'",
+    "script-src 'self' " + " ".join(_inline_script_hashes()),
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com data:",
+    "img-src 'self' data: blob:",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+])
+
+
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     response = await call_next(request)
+    response.headers.setdefault("Content-Security-Policy", CONTENT_SECURITY_POLICY)
+    response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
@@ -188,9 +288,13 @@ def sign_in(credentials: Credentials, request: Request, response: Response):
 
 
 @app.post("/api/auth/signup", status_code=201)
-def request_access(credentials: Credentials):
+def request_access(credentials: Credentials, request: Request):
+    """Always a pending "user" for the admin to approve - only the username
+    and password are read from the request."""
     try:
-        auth.request_access(credentials.username, credentials.password)
+        auth.request_access(credentials.username, credentials.password, _address(request))
+    except auth.TooManyAttempts as error:
+        raise HTTPException(status_code=429, detail=str(error))
     except auth.AuthError as error:
         raise HTTPException(status_code=400, detail=str(error))
     return {"status": "pending"}
@@ -592,6 +696,8 @@ def generate_pdf(payload: QuestionnaireRequest):
             detail="PDF export currently only supports English. Choose Excel or Word for Arabic.",
         )
     questions, sector_names, group_names = _load_selection(payload)
+    from . import pdf_export  # loaded on the first PDF only - keeps start-up and memory down
+
     pdf_bytes = pdf_export.build_pdf(questions, sector_names, group_names)
     filename = f"questionnaire-{datetime.now():%Y%m%d-%H%M%S}.pdf"
     return _file_response(pdf_bytes, filename, "application/pdf")
@@ -1035,8 +1141,10 @@ async def pre_post_submit_kobo_forms(
 
 
 @app.post("/api/admin/reload")
-def reload_data():
-    """Re-reads the workbook from disk, in case it was updated."""
+def reload_data(request: Request):
+    """Re-reads the workbook from disk, in case it was updated. Admin only:
+    it's slow, and it changes what everyone sees."""
+    _require_admin(request)
     excel_loader.reload_groups()
     indicator_bank_loader.reload_indicator_bank()
     return {
@@ -1050,6 +1158,5 @@ def reload_data():
 # root so the page and the API share one origin - no CORS setup needed to
 # use it. Must stay last: only requests that miss every route above fall
 # through to this mount. Visit http://127.0.0.1:8000/ once the server is running.
-FRONTEND_DIR = BASE_DIR.parent
 if FRONTEND_DIR.exists():
     app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")

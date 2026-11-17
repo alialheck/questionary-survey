@@ -41,7 +41,7 @@ class MongoAdminAccountTest(_OnMongo, sqlite_auth_tests.AdminAccountTest):
         admin = self.signed_in(ADMIN)
         token = admin.cookies.get(auth.SESSION_COOKIE)
         dump = json.dumps([list(self.mongo[name].find()) for name in self.mongo.list_collection_names()], default=str)
-        for secret in ("262541300", "secret123", token):
+        for secret in ("test-admin-pass", "secret123", token):
             self.assertNotIn(secret, dump)
 
 
@@ -95,7 +95,7 @@ class MigrationTest(unittest.TestCase):
         auth._ready = False
         self.addCleanup(setattr, auth, "_ready", False)
         auth.request_access("field.worker", "secret123")
-        auth.set_status(2, "approved", "alialheck")
+        auth.set_status(2, "approved", "test.admin")
         self.token = auth.login("field.worker", "secret123", "test")
         auth.request_reset("field.worker", "test")
         scoring = self.folder / "scoring"
@@ -125,7 +125,7 @@ class MigrationTest(unittest.TestCase):
         self.addCleanup(storage.use_database, None)
         auth._ready = False
         self.assertEqual(auth.user_for_session(self.token)["username"], "field.worker")  # still signed in
-        auth.login("alialheck", "262541300", "test")
+        auth.login("test.admin", "test-admin-pass", "test")
         self.assertEqual(kobo_scoring.load_reference()[0], b"excel")
         self.assertEqual(kobo_scoring.load_added_scores(), [{"answer": "نعم", "score": 1}])
         self.assertEqual(auth.request_access("next.person", "secret123")["id"], 3)  # numbering carries on
@@ -359,6 +359,7 @@ class _SignedInCase(unittest.TestCase):
         self.addCleanup(patcher.stop)
         auth._ready = False
         auth._failures.clear()
+        auth._signups.clear()
         self.addCleanup(setattr, auth, "_ready", False)
         self.client = TestClient(app, follow_redirects=False)
         self.addCleanup(self.client.close)
@@ -428,18 +429,19 @@ class SecuritySettingsTest(_SignedInCase):
         self.assertIn("secure", res.headers["set-cookie"].lower())
         self.assertIn("httponly", res.headers["set-cookie"].lower())
 
-    def test_production_needs_an_admin_password_secret(self):
-        with patch.object(config, "IS_PRODUCTION", True), patch.object(config, "ADMIN_PASSWORD", ""), \
-                patch.object(config, "ADMIN_PASSWORD_HASH", ""):
+    def test_production_refuses_unsafe_cookie_and_cors_settings(self):
+        with patch.object(config, "IS_PRODUCTION", True), patch.object(config, "COOKIE_SECURE", "false"):
             self.assertTrue(config.production_problems())
-        with patch.object(config, "IS_PRODUCTION", True), patch.object(config, "ADMIN_PASSWORD", "secret123"):
+        with patch.object(config, "IS_PRODUCTION", True), patch.object(config, "CORS_ALLOW_ORIGINS", ["*"]):
+            self.assertTrue(config.production_problems())
+        with patch.object(config, "IS_PRODUCTION", True):
             self.assertEqual(config.production_problems(), [])
 
     def test_lockout_also_counts_per_username(self):
         for number in range(8):  # a different (faked) address every time
-            auth._record_failure(f"10.0.0.{number}", "alialheck")
+            auth._record_failure(f"10.0.0.{number}", "test.admin")
         with self.assertRaises(auth.TooManyAttempts):
-            auth.login("alialheck", "262541300", "10.0.0.99")
+            auth.login("test.admin", "test-admin-pass", "10.0.0.99")
 
 
 if __name__ == "__main__":
