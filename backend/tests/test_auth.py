@@ -77,10 +77,11 @@ class SignInRequiredTest(_AuthCase):
         for path in ("/", "/scoring.html", "/admin.html"):
             self.assertEqual(admin.get(path).headers.get("cache-control"), "no-store", path)
 
-    def test_old_saved_pages_are_cleared_once_per_browser(self):
+    def test_signing_in_never_makes_the_browser_clear_its_cache(self):
+        # Clear-Site-Data: "cache" can stall a browser for up to a minute.
+        res = self.client().post("/api/auth/login", json=ADMIN)
+        self.assertIsNone(res.headers.get("clear-site-data"))
         admin = self.signed_in(ADMIN)
-        first = admin.get("/api/auth/me")
-        self.assertEqual(first.headers.get("clear-site-data"), '"cache"')
         self.assertIsNone(admin.get("/api/auth/me").headers.get("clear-site-data"))
 
     def test_signed_in_users_skip_the_sign_in_page(self):

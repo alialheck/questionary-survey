@@ -281,9 +281,8 @@ def sign_in(credentials: Credentials, request: Request, response: Response):
         max_age=SESSION_DAYS * 24 * 3600, httponly=True, samesite="lax",
         secure=_cookie_secure(request), path="/",
     )
-    # Drops page copies the browser kept from before pages were marked
-    # no-store, so nobody keeps seeing an old version of a page.
-    response.headers["Clear-Site-Data"] = '"cache"'
+    # No Clear-Site-Data here: pages are no-store already, and browsers can
+    # take up to a minute clearing their whole cache for that header.
     return {"status": "signed-in"}
 
 
@@ -358,22 +357,12 @@ def complete_password_reset(body: ResetCompletion, request: Request):
     return {"status": "changed"}
 
 
-# Bump to make every browser drop its saved copies of the pages once more.
-_CACHE_VERSION = "2"
-
-
 @app.get("/api/auth/me")
-def who_am_i(request: Request, response: Response):
+def who_am_i(request: Request):
     user = request.state.user
     me = {"username": user["username"], "role": user["role"]}
     if user["role"] == "admin":
         me["pending"] = auth.pending_count()
-    # Every page asks this as it opens. A browser that still holds old copies
-    # of pages saved before they were marked no-store (an old Scoring page
-    # without the new top bar, say) is told once to throw them away.
-    if request.cookies.get("amel_cache") != _CACHE_VERSION:
-        response.headers["Clear-Site-Data"] = '"cache"'
-        response.set_cookie("amel_cache", _CACHE_VERSION, max_age=365 * 24 * 3600, samesite="lax", path="/")
     return me
 
 
