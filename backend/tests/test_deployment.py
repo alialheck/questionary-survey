@@ -152,7 +152,7 @@ def _openrouter_reply(content, status=200):
 class OpenRouterTest(unittest.TestCase):
     def setUp(self):
         for name, value in {"_OPENROUTER": True, "OPENROUTER_API_KEY": "sk-test",
-                            "OPENROUTER_MODEL": "google/gemma-4-26b-a4b-it:free",
+                            "OPENROUTER_MODEL": "google/gemma-4-26b-a4b-it:free", "OPENROUTER_FALLBACK_MODELS": [],
                             "_minute": ai_client.Window(0, 60), "_day": ai_client.Window(0, 86400)}.items():
             patcher = patch.object(ai_client, name, value)
             patcher.start()
@@ -226,6 +226,87 @@ class OpenRouterTest(unittest.TestCase):
             with self.assertRaises(ai_client.AIRateLimited):
                 ai_client.chat_json("s", "u", {})
         self.assertEqual(post.call_count, 2)
+
+    @staticmethod
+    def _limited(message, metadata=None):
+        response = MagicMock(status_code=429, text="", headers={})
+        response.json.return_value = {"error": {"message": message, "code": 429, "metadata": metadata or {}}}
+        return response
+
+    def _busy(self):
+        return self._limited("Provider returned error", {
+            "raw": "google/gemma-4-26b-a4b-it:free is temporarily rate-limited upstream.",
+            "limit_source": "upstream_provider_shared_pool"})
+
+    def test_a_busy_free_pool_is_retried_and_then_answers(self):
+        with patch.object(ai_client.time, "sleep") as sleep, \
+                patch.object(ai_client.requests, "post", side_effect=[self._busy(), _openrouter_reply('{"ok": 1}')]) as post:
+            self.assertEqual(ai_client.chat_json("s", "u", {}), {"ok": 1})
+        self.assertEqual(post.call_count, 2)
+        sleep.assert_called_once()
+
+    def test_a_pool_that_stays_busy_says_so_after_a_few_tries(self):
+        with patch.object(ai_client.time, "sleep"), \
+                patch.object(ai_client.requests, "post", return_value=self._busy()) as post:
+            with self.assertRaises(ai_client.AIRateLimited) as caught:
+                ai_client.chat_json("s", "u", {})
+        self.assertEqual(post.call_count, len(ai_client._RETRY_WAITS) + 1)
+        self.assertIn("busy for everyone", str(caught.exception))
+
+    def test_retries_count_against_the_request_budget(self):
+        with patch.object(ai_client, "_minute", ai_client.Window(2, 60)), patch.object(ai_client.time, "sleep"), \
+                patch.object(ai_client.requests, "post", return_value=self._busy()) as post:
+            with self.assertRaises(ai_client.AIRateLimited):
+                ai_client.chat_json("s", "u", {})
+        self.assertEqual(post.call_count, 2)
+
+    def test_the_accounts_own_daily_limit_is_not_retried(self):
+        with patch.object(ai_client.time, "sleep") as sleep, \
+                patch.object(ai_client.requests, "post",
+                             return_value=self._limited("Rate limit exceeded: free-models-per-day.")) as post:
+            with self.assertRaises(ai_client.AIRateLimited) as caught:
+                ai_client.chat_json("s", "u", {})
+        self.assertEqual(post.call_count, 1)
+        sleep.assert_not_called()
+        self.assertIn("tomorrow", str(caught.exception))
+
+    def test_a_free_fallback_answers_when_the_model_is_busy(self):
+        fallbacks = ["google/gemma-4-31b-it:free", "nvidia/nemotron-3.5-super-vl:free"]
+        with patch.object(ai_client, "OPENROUTER_FALLBACK_MODELS", fallbacks), patch.object(ai_client.time, "sleep") as sleep,                 patch.object(ai_client.requests, "post",
+                             side_effect=[self._busy(), self._busy(), _openrouter_reply('{"ok": 2}')]) as post:
+            self.assertEqual(ai_client.chat_json("s", "u", {}), {"ok": 2})
+        asked = [c.kwargs["json"]["model"] for c in post.call_args_list]
+        self.assertEqual(asked, ["google/gemma-4-26b-a4b-it:free"] + fallbacks)
+        sleep.assert_not_called()  # the next model is asked at once
+        for call in post.call_args_list:
+            self.assertNotIn("models", call.kwargs["json"])
+            self.assertEqual(call.kwargs["json"]["provider"]["max_price"], {"prompt": 0, "completion": 0})
+
+    def test_a_withdrawn_model_moves_on_to_the_fallback(self):
+        with patch.object(ai_client, "OPENROUTER_FALLBACK_MODELS", ["baidu/ernie-5.5-flash-preview:free"]),                 patch.object(ai_client.requests, "post", side_effect=[_openrouter_reply("", 404), _openrouter_reply('{"ok": 3}')]):
+            self.assertEqual(ai_client.chat_json("s", "u", {}), {"ok": 3})
+
+    def test_a_paid_fallback_is_refused_before_any_request(self):
+        with patch.object(ai_client, "OPENROUTER_FALLBACK_MODELS", ["openai/gpt-4o"]),                 patch.object(ai_client.requests, "post") as post:
+            with self.assertRaises(ai_client.AIError) as caught:
+                ai_client.chat_json("s", "u", {})
+        post.assert_not_called()
+        self.assertIn("openai/gpt-4o", str(caught.exception))
+
+    def test_every_model_busy_stops_at_the_request_cap(self):
+        fallbacks = ["a/one:free", "b/two:free", "c/three:free"]
+        with patch.object(ai_client, "OPENROUTER_FALLBACK_MODELS", fallbacks), patch.object(ai_client.time, "sleep"),                 patch.object(ai_client.requests, "post", return_value=self._busy()) as post:
+            with self.assertRaises(ai_client.AIRateLimited) as caught:
+                ai_client.chat_json("s", "u", {})
+        self.assertEqual(post.call_count, ai_client._MAX_REQUESTS)
+        self.assertIn("busy for everyone", str(caught.exception))
+
+    def test_the_accounts_limit_does_not_spill_onto_the_fallbacks(self):
+        with patch.object(ai_client, "OPENROUTER_FALLBACK_MODELS", ["a/one:free"]),                 patch.object(ai_client.requests, "post",
+                             return_value=self._limited("Rate limit exceeded: free-models-per-min.")) as post:
+            with self.assertRaises(ai_client.AIRateLimited):
+                ai_client.chat_json("s", "u", {})
+        self.assertEqual(post.call_count, 1)
 
     def test_translation_keeps_what_it_got_when_the_budget_runs_out(self):
         calls = []

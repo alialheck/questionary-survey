@@ -344,6 +344,7 @@ comments. A blank value means "use the default".
 | `OLLAMA_URL`, `OLLAMA_MODEL` | `http://localhost:11434`, `gemma3` | Only with `AI_PROVIDER=ollama` |
 | `OPENROUTER_API_KEY` | empty | **Secret** |
 | `OPENROUTER_MODEL` | `google/gemma-4-26b-a4b-it:free` | Must end in `:free` |
+| `OPENROUTER_FALLBACK_MODELS` | `google/gemma-4-31b-it:free,nvidia/nemotron-3.5-super-vl:free,baidu/ernie-5.5-flash-preview:free` | Free models asked in order when the main one is busy upstream or withdrawn. Each must end in `:free`; empty = main model only |
 | `APP_PUBLIC_URL` | empty | Sent to OpenRouter as the referring site |
 | `AI_TIMEOUT_SECONDS` | 90 (OpenRouter) / 300 (Ollama) | Wait for an AI answer |
 | `AI_MAX_REQUESTS_PER_MINUTE` | 15 (OpenRouter) / 0 = no limit | The app's own AI budget |
@@ -415,6 +416,7 @@ python -m unittest discover -s tests -t .
 | `/health/ready` gives 503 with `ServerSelectionTimeoutError` | The app can't reach MongoDB. Check the addon is running, and that `MONGODB_URI` is linked to the **service** and is the `mongoSrv` value. |
 | Sign-in works but you're signed out on every page | The cookie is HTTPS-only but the page is HTTP. Use the `https://` address. |
 | "Today's free AI requests are used up" | The daily free quota is spent. It resets within 24 hours. Translation keeps whatever it finished. |
+| "The free AI servers (...) are busy for everyone" | The free pools of the model and every fallback are full (Google's Gemma 4 pool often is). Wait a minute, or add another `:free` model to `OPENROUTER_FALLBACK_MODELS`. |
 | "OpenRouter has no free model ..." | That `:free` model was withdrawn. Pick another `:free` model on openrouter.ai and update `OPENROUTER_MODEL`. |
 | "OpenRouter asked for credits" | Usually the privacy setting (step 2) blocks free providers, or the account balance is negative. Nothing is charged. |
 | Migration says `PROBLEM: user ... clashes` | That username already exists in MongoDB with another id. Nothing was overwritten. Decide which one to keep before doing anything by hand. |
