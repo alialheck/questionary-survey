@@ -1,0 +1,4 @@
+# Tests: pip install -r requirements.txt -r requirements-dev.txt
+#        python -m unittest discover -s tests -t .
+httpx>=0.27,<1  # FastAPI's TestClient
+mongomock>=4.1,<5  # an in-memory MongoDB for the storage tests

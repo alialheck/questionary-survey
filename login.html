@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sign in — Amel Association International</title>
+<meta name="description" content="Sign in to the Livelihood Survey Toolkit, or ask the admin for access.">
+<link rel="icon" type="image/png" href="img/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<script>
+(function () {
+  try {
+    if (localStorage.getItem("amel-theme") === "dark") document.documentElement.setAttribute("data-theme", "dark");
+  } catch (_) {}
+})();
+</script>
+</head>
+<body>
+
+<!-- ============ ICON SPRITE ============ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <g id="i-x"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g>
+    <g id="i-alert"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.5v5.5M12 16.2h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g>
+    <g id="i-check-circle"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="m8.5 12 2.5 2.5 4.5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="i-user"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 21a8 8 0 0 1 16 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g>
+    <g id="i-lock"><rect x="4.5" y="10.5" width="15" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g>
+    <g id="i-eye"><path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/></g>
+    <g id="i-eye-off"><path d="M10.6 5.1A9.9 9.9 0 0 1 12 5c6 0 9.5 7 9.5 7a17 17 0 0 1-2.6 3.5M6.6 6.6C3.9 8.3 2.5 12 2.5 12s3.5 7 9.5 7a9.6 9.6 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="i-arrow-right"><path d="M5 12h14m0 0-6-6m6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="i-send"><path d="M21 3 10 14M21 3l-7 18-4-7-7-4 18-7Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="i-database"><ellipse cx="12" cy="5.5" rx="7" ry="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 5.5v6.5c0 1.7 3.1 3 7 3s7-1.3 7-3V5.5M5 12v6.5c0 1.7 3.1 3 7 3s7-1.3 7-3V12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g>
+    <g id="i-calculator"><rect x="4.5" y="3" width="15" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7.5 7.5h9M7.5 12h.01M12 12h.01M16.5 12h.01M7.5 16h.01M12 16h.01M16.5 15.5v4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="i-download"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M3 17v2a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="i-moon"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="i-sun"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2M12 20v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M2 12h2M20 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g>
+  </defs>
+</svg>
+
+<main class="auth">
+
+  <!-- ============ BRAND SIDE ============ -->
+  <section class="auth-brand">
+    <span class="auth-orb is-red" aria-hidden="true"></span>
+    <span class="auth-orb is-blue" aria-hidden="true"></span>
+
+    <div class="brand">
+      <span class="topbar-mark-badge">
+        <img src="img/mark.png" alt="" class="topbar-mark">
+      </span>
+      <span class="brand-text">
+        <span class="brand-name">Amel Association</span>
+        <span class="brand-sub">Livelihood Survey Toolkit</span>
+      </span>
+    </div>
+
+    <div class="auth-intro">
+      <h1 class="auth-title">Surveys, scoring and Kobo forms, <em>in one place</em>.</h1>
+      <p class="auth-lead">Build questionnaires from the question bank, score the responses, and send forms to KoboToolbox, in English and Arabic.</p>
+      <ul class="auth-points">
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-database"></use></svg>English and Arabic question bank</li>
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-calculator"></use></svg>Scores from your own Excel files</li>
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-download"></use></svg>Straight to and from KoboToolbox</li>
+      </ul>
+    </div>
+
+    <p class="auth-copy">© <span id="footerYear"></span> Amel Association International</p>
+  </section>
+
+  <!-- ============ FORMS ============ -->
+  <section class="auth-main">
+    <button type="button" class="btn btn-ghost btn-sm auth-theme" id="btnThemeToggle" aria-pressed="false"
+            title="Switch to dark mode" aria-label="Toggle dark mode">
+      <svg class="theme-icon-dark" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-moon"></use></svg>
+      <svg class="theme-icon-light" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-sun"></use></svg>
+      <span class="btn-label">Dark mode</span>
+    </button>
+
+    <div class="auth-card">
+      <div class="segmented auth-tabs" role="tablist" aria-label="Sign in or request access">
+        <button type="button" role="tab" id="tabLogin" aria-controls="loginForm" aria-selected="true" class="is-active" data-tab="login">Sign in</button>
+        <button type="button" role="tab" id="tabSignup" aria-controls="signupForm" aria-selected="false" data-tab="signup">Request access</button>
+      </div>
+
+      <!-- Sign in -->
+      <form class="auth-form" id="loginForm" role="tabpanel" aria-labelledby="tabLogin" novalidate>
+        <h2 class="auth-card-title">Welcome back</h2>
+        <p class="auth-card-sub">Sign in with your username and password.</p>
+        <div id="loginAlert"></div>
+        <div class="field">
+          <label class="field-label" for="loginUsername">Username</label>
+          <div class="input-icon">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-user"></use></svg>
+            <input class="logic-control auth-input" type="text" id="loginUsername" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+          </div>
+        </div>
+        <div class="field">
+          <label class="field-label" for="loginPassword">Password</label>
+          <div class="input-icon">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-lock"></use></svg>
+            <input class="logic-control auth-input" type="password" id="loginPassword" autocomplete="current-password" required>
+            <button type="button" class="input-reveal" data-reveal="loginPassword" aria-label="Show password" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-eye"></use></svg>
+            </button>
+          </div>
+          <p class="auth-forgot"><button type="button" class="btn btn-link" data-tab="reset">Forgot password?</button></p>
+        </div>
+        <button type="submit" class="btn btn-primary btn-lg btn-block" id="btnLogin">
+          <span id="btnLoginLabel">Sign in</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow-right"></use></svg>
+        </button>
+        <p class="auth-switch">No account yet? <button type="button" class="btn btn-link" data-tab="signup">Request access</button></p>
+      </form>
+
+      <!-- Request access -->
+      <form class="auth-form" id="signupForm" role="tabpanel" aria-labelledby="tabSignup" novalidate hidden>
+        <h2 class="auth-card-title">Request access</h2>
+        <p class="auth-card-sub">Choose a username and a password. The admin approves your request before you can sign in.</p>
+        <div id="signupAlert"></div>
+        <div class="field">
+          <label class="field-label" for="signupUsername">Username</label>
+          <div class="input-icon">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-user"></use></svg>
+            <input class="logic-control auth-input" type="text" id="signupUsername" autocomplete="username" autocapitalize="none" spellcheck="false"
+                   maxlength="32" required>
+          </div>
+          <p class="field-hint">3 to 32 letters, numbers, dots, dashes or underscores.</p>
+        </div>
+        <div class="field">
+          <label class="field-label" for="signupPassword">Password</label>
+          <div class="input-icon">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-lock"></use></svg>
+            <input class="logic-control auth-input" type="password" id="signupPassword" autocomplete="new-password" required>
+            <button type="button" class="input-reveal" data-reveal="signupPassword" aria-label="Show password" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-eye"></use></svg>
+            </button>
+          </div>
+          <p class="field-hint">At least 6 characters.</p>
+        </div>
+        <button type="submit" class="btn btn-primary btn-lg btn-block" id="btnSignup">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-send"></use></svg>
+          <span id="btnSignupLabel">Send request</span>
+        </button>
+        <p class="auth-switch">Already approved? <button type="button" class="btn btn-link" data-tab="login">Sign in</button></p>
+      </form>
+
+      <!-- Request sent -->
+      <div class="auth-done" id="signupDone" hidden>
+        <div class="auth-done-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check-circle"></use></svg></div>
+        <h2 class="auth-card-title">Request sent</h2>
+        <p class="auth-card-sub">The admin will review the request for <strong id="signupDoneName"></strong>. You can sign in as soon as it's approved.</p>
+        <button type="button" class="btn btn-secondary btn-lg btn-block" data-tab="login">Back to sign in</button>
+      </div>
+
+      <!-- Forgot password -->
+      <div id="resetPanel" hidden>
+        <h2 class="auth-card-title">Forgot your password?</h2>
+        <p class="auth-card-sub">Ask the admin for a new one. Once they approve, come back here and choose your new password.</p>
+
+        <form class="auth-form" id="resetRequestForm" novalidate>
+          <div id="resetRequestAlert"></div>
+          <div class="field">
+            <label class="field-label" for="resetUsername">Username</label>
+            <div class="input-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-user"></use></svg>
+              <input class="logic-control auth-input" type="text" id="resetUsername" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-lg btn-block" id="btnResetRequest">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-send"></use></svg>
+            <span id="btnResetRequestLabel">Send request to admin</span>
+          </button>
+        </form>
+
+        <div class="reset-code" id="resetCodeBox" hidden>
+          <p class="reset-code-label">Request sent. Your reset code:</p>
+          <p class="reset-code-value" id="resetCodeValue"></p>
+          <p class="field-hint">This browser remembers it. Write it down if you'll choose the new password on another device.</p>
+        </div>
+
+        <div class="auth-divider"><span>Approved by the admin?</span></div>
+
+        <form class="auth-form" id="resetSetForm" novalidate>
+          <div id="resetSetAlert"></div>
+          <div class="field">
+            <label class="field-label" for="resetSetUsername">Username</label>
+            <div class="input-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-user"></use></svg>
+              <input class="logic-control auth-input" type="text" id="resetSetUsername" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+            </div>
+          </div>
+          <div class="field">
+            <label class="field-label" for="resetSetCode">Reset code</label>
+            <div class="input-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-lock"></use></svg>
+              <input class="logic-control auth-input" type="text" id="resetSetCode" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="8" required>
+            </div>
+          </div>
+          <div class="field">
+            <label class="field-label" for="resetSetPassword">New password</label>
+            <div class="input-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-lock"></use></svg>
+              <input class="logic-control auth-input" type="password" id="resetSetPassword" autocomplete="new-password" required>
+              <button type="button" class="input-reveal" data-reveal="resetSetPassword" aria-label="Show password" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-eye"></use></svg>
+              </button>
+            </div>
+            <p class="field-hint">At least 6 characters.</p>
+          </div>
+          <button type="submit" class="btn btn-primary btn-lg btn-block" id="btnResetSet">
+            <span id="btnResetSetLabel">Save new password</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow-right"></use></svg>
+          </button>
+        </form>
+
+        <p class="auth-switch">Remembered it? <button type="button" class="btn btn-link" data-tab="login">Sign in</button></p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+<script src="js/common.js"></script>
+<script src="js/theme.js"></script>
+<script src="js/vendor/gsap.min.js"></script>
+<script src="js/login.js"></script>
+<script>document.getElementById("footerYear").textContent = new Date().getFullYear();</script>
+</body>
+</html>

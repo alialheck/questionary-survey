@@ -1,0 +1,32 @@
+# Secrets - pass them as environment variables at run time instead
+**/.env
+**/.env.*
+!**/.env.example
+
+# Not needed in the image
+archive/
+samples/
+**/__pycache__/
+**/*.pyc
+**/.venv/
+**/venv/
+**/*.log
+backend/tests/
+backend/requirements-dev.txt
+backend/modal_skip.xlsx
+DEPLOYMENT.md
+docker-compose.yml
+.git/
+.gitignore
+.vscode/
+.claude/
+
+# Local data: accounts and sign-ins, saved scores, the question bank cache
+# (rebuilt from the workbook on start) and Excel's temporary files. In the
+# cloud the first two live in MongoDB - see DEPLOYMENT.md.
+backend/data/auth/
+backend/data/scoring_reference/
+backend/data/*.sqlite3
+backend/data/*.sqlite3-*
+backend/data/B12B7D00
+backend/data/~$*

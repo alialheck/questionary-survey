@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scoring Calculation — Amel Association International</title>
+<meta name="description" content="Score an Excel of responses against a scoring rules workbook.">
+<link rel="icon" type="image/png" href="img/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<script>
+(function () {
+  try {
+    if (localStorage.getItem("amel-theme") === "dark") document.documentElement.setAttribute("data-theme", "dark");
+  } catch (_) {}
+  // Hidden until js/ui.js plays the entrance animation (or 1.5 s, whichever is first).
+  document.documentElement.classList.add("is-booting");
+  setTimeout(function () { document.documentElement.classList.remove("is-booting"); }, 1500);
+})();
+</script>
+</head>
+<body>
+
+<!-- ============ ICON SPRITE ============ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <g id="i-plus"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g>
+    <g id="i-check"><path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="i-chevron"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="i-x"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g>
+    <g id="i-download"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M3 17v2a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="i-upload"><path d="M12 21V9m0 0-4.5 4.5M12 9l4.5 4.5M3 17v2a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="i-alert"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.5v5.5M12 16.2h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g>
+    <g id="i-check-circle"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="m8.5 12 2.5 2.5 4.5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="i-inbox"><path d="M3 13h5l1.5 3h5L16 13h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.5 5h13l2.5 8v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5l2.5-8Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></g>
+    <g id="i-refresh"><path d="M3 12a9 9 0 0 1 15.5-6.2M21 12a9 9 0 0 1-15.5 6.2M18 3v5h-5M6 21v-5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="i-sheet"><rect x="3.5" y="4" width="17" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 9.5h17M9.5 9.5V20M15 9.5V20" fill="none" stroke="currentColor" stroke-width="2"/></g>
+    <g id="i-calculator"><rect x="4.5" y="3" width="15" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7.5 7.5h9M7.5 12h.01M12 12h.01M16.5 12h.01M7.5 16h.01M12 16h.01M16.5 15.5v4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="i-arrow-left"><path d="M19 12H5m0 0 6-6m-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="i-database"><ellipse cx="12" cy="5.5" rx="7" ry="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 5.5v6.5c0 1.7 3.1 3 7 3s7-1.3 7-3V5.5M5 12v6.5c0 1.7 3.1 3 7 3s7-1.3 7-3V12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g>
+    <g id="i-clipboard"><rect x="6" y="4" width="12" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 4V3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1" fill="none" stroke="currentColor" stroke-width="2"/><path d="m9 13 2 2 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="i-moon"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="i-sun"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2M12 20v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M2 12h2M20 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g>
+  </defs>
+</svg>
+
+<!-- ============ TOP BAR ============ -->
+<header class="topbar">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <g id="n-home"><path d="m12 3 9 5-9 5-9-5 9-5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="m3 14 9 5 9-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></g>
+      <g id="n-database"><ellipse cx="12" cy="5.5" rx="7" ry="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 5.5v6.5c0 1.7 3.1 3 7 3s7-1.3 7-3V5.5M5 12v6.5c0 1.7 3.1 3 7 3s7-1.3 7-3V12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g>
+      <g id="n-clipboard"><rect x="6" y="4" width="12" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 4V3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1" fill="none" stroke="currentColor" stroke-width="2"/><path d="m9 13 2 2 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <g id="n-calculator"><rect x="4.5" y="3" width="15" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7.5 7.5h9M7.5 12h.01M12 12h.01M16.5 12h.01M7.5 16h.01M12 16h.01M16.5 15.5v4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <g id="n-kobo"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M3 17v2a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <g id="n-shield"><path d="M12 3 5 6v5.5c0 4.3 3 8.2 7 9.5 4-1.3 7-5.2 7-9.5V6l-7-3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="m9 12 2 2 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <g id="n-refresh"><path d="M3 12a9 9 0 0 1 15.5-6.2M21 12a9 9 0 0 1-15.5 6.2M18 3v5h-5M6 21v-5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <g id="n-moon"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <g id="n-sun"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2M12 20v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M2 12h2M20 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g>
+      <g id="n-chevron"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <g id="n-key"><circle cx="8" cy="15" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="m10.8 12.2 9.2-9.2M17 6l3 3M14.5 8.5l2 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <g id="n-logout"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+    </defs>
+  </svg>
+  <div class="topbar-inner">
+    <a class="brand" href="index.html" aria-label="Amel Association International - Survey Management">
+      <span class="topbar-mark-badge">
+        <img src="img/mark.png" alt="" class="topbar-mark">
+      </span>
+      <span class="brand-text">
+        <span class="brand-name">Amel Association</span>
+        <span class="brand-sub">Livelihood Survey Toolkit</span>
+      </span>
+    </a>
+    <nav class="nav" aria-label="Main">
+      <span class="nav-pill" aria-hidden="true"></span>
+      <a class="nav-link" href="index.html" title="Survey Management" aria-label="Survey Management">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#n-home"></use></svg>
+        <span class="nav-label">Survey Management</span>
+      </a>
+      <a class="nav-link" href="question-bank.html" title="Question Bank" aria-label="Question Bank">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#n-database"></use></svg>
+        <span class="nav-label">Question Bank</span>
+      </a>
+      <a class="nav-link" href="immediate-generating.html" title="Immediate Generating" aria-label="Immediate Generating">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#n-clipboard"></use></svg>
+        <span class="nav-label">Immediate Generating</span>
+      </a>
+      <a class="nav-link" href="scoring.html" aria-current="page" title="Scoring" aria-label="Scoring">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#n-calculator"></use></svg>
+        <span class="nav-label">Scoring</span>
+      </a>
+    </nav>
+    <div class="topbar-actions">
+      <div class="user-menu" id="userMenu">
+        <button type="button" class="user-button" id="userMenuButton" aria-haspopup="menu" aria-expanded="false" aria-controls="userMenuList">
+          <span class="user-avatar" id="userAvatar" aria-hidden="true"></span>
+          <span class="user-dot" id="userDot" hidden></span>
+          <span class="user-name" id="userName">Account</span>
+          <svg class="user-caret" viewBox="0 0 24 24" aria-hidden="true"><use href="#n-chevron"></use></svg>
+        </button>
+        <div class="user-dropdown" id="userMenuList" role="menu" aria-labelledby="userMenuButton" hidden>
+          <div class="user-dropdown-head">
+            <p class="user-dropdown-name" id="userMenuName"></p>
+            <p class="user-dropdown-role" id="userMenuRole"></p>
+          </div>
+          <a role="menuitem" class="user-dropdown-item" href="admin.html" id="menuAdmin" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#n-shield"></use></svg>
+            <span>Access requests</span>
+            <span class="nav-count" id="menuAdminCount" hidden></span>
+          </a>
+          <button type="button" role="menuitem" class="user-dropdown-item" id="btnThemeToggle" aria-pressed="false"
+                  title="Switch to dark mode">
+            <svg class="theme-icon-dark" viewBox="0 0 24 24" aria-hidden="true"><use href="#n-moon"></use></svg>
+            <svg class="theme-icon-light" viewBox="0 0 24 24" aria-hidden="true"><use href="#n-sun"></use></svg>
+            <span class="btn-label">Dark mode</span>
+          </button>
+          <button type="button" role="menuitem" class="user-dropdown-item" id="btnChangePassword">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#n-key"></use></svg>
+            <span>Change password</span>
+          </button>
+          <button type="button" role="menuitem" class="user-dropdown-item is-danger" id="btnLogout">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#n-logout"></use></svg>
+            <span>Sign out</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <span class="scroll-progress" aria-hidden="true"></span>
+</header>
+<script src="js/session.js"></script>
+
+<main class="page">
+
+  <div class="column page-single">
+
+    <header class="hero">
+      <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Vulnerability scoring</p>
+      <h1 class="hero-title">Scoring <em>Calculation</em></h1>
+      <p class="hero-lead">Upload the responses, add the score of each answer, and get every respondent's total score in one Excel file.</p>
+    </header>
+
+    <!-- ---------- Step 1: Responses + scoring reference ---------- -->
+    <section class="panel" aria-labelledby="questionnaire-title">
+      <div class="panel-head">
+        <div class="panel-head-text">
+          <h2 class="panel-title" id="questionnaire-title">1. Responses and scores</h2>
+          <p class="panel-sub">Upload the responses (one row per respondent - e.g. a KoboToolbox export), then add each answer's score yourself or from an Excel file.</p>
+        </div>
+        <div class="panel-head-aside">
+          <span class="badge badge-neutral" id="submissionCountBadge" hidden></span>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div id="questionnaireAlert"></div>
+        <div id="rulesAlert"></div>
+        <div class="scoring-uploads">
+          <button type="button" class="btn btn-secondary" id="btnUploadResponses">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-upload"></use></svg>
+            <span>Upload Responses Excel</span>
+          </button>
+          <input type="file" id="responsesFileInput" accept=".xlsx,.xls" hidden>
+          <button type="button" class="btn btn-secondary" id="btnAddScore">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"></use></svg>
+            <span>Add Score</span>
+          </button>
+        </div>
+
+        <div class="upload-file-list">
+          <div class="upload-file" id="responsesFile" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-sheet"></use></svg>
+            <div class="upload-file-info">
+              <p class="upload-file-name" id="responsesFileName"></p>
+              <p class="upload-file-meta" id="responsesFileMeta"></p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnRemoveResponses" aria-label="Remove responses file">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"></use></svg>
+            </button>
+          </div>
+
+          <div class="upload-file" id="uploadFile" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-sheet"></use></svg>
+            <div class="upload-file-info">
+              <p class="upload-file-name" id="uploadFileName"></p>
+              <p class="upload-file-meta" id="uploadFileMeta"></p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnRemoveFile" aria-label="Remove the Excel file">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"></use></svg>
+            </button>
+          </div>
+
+          <div class="upload-file" id="addedFile" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-clipboard"></use></svg>
+            <div class="upload-file-info">
+              <p class="upload-file-name">Your answers</p>
+              <p class="upload-file-meta" id="addedFileMeta"></p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnRemoveAdded" aria-label="Remove your answers">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"></use></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="scoring-section" id="submissionsPreviewSection" hidden>
+          <p class="section-label">Responses</p>
+          <div class="table-scroll">
+            <table class="data-table" id="submissionsTable"></table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- Step 2: Calculate ---------- -->
+    <section class="panel" aria-labelledby="calculate-title">
+      <div class="panel-head">
+        <div class="panel-head-text">
+          <h2 class="panel-title" id="calculate-title">2. Calculate</h2>
+          <p class="panel-sub">Scores each answer with your base Excel and your typed answers. English and Arabic versions of an answer count as the same, using the Question Bank.</p>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div id="calculateAlert"></div>
+        <button type="button" class="btn btn-primary btn-lg btn-block" id="btnCalculate" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-calculator"></use></svg>
+          <span id="btnCalculateLabel">Calculate Scores</span>
+        </button>
+        <p class="field-hint" id="calculateHint" style="text-align:center"></p>
+      </div>
+    </section>
+
+    <!-- ---------- Step 3: Results ---------- -->
+    <section class="panel" id="resultsPanel" aria-labelledby="results-title" hidden>
+      <div class="panel-head">
+        <div class="panel-head-text">
+          <h2 class="panel-title" id="results-title">3. Results</h2>
+          <p class="panel-sub">Matched answers are replaced by their score; unmatched ones are flagged instead of scored as 0.</p>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div class="stat-grid" id="statGrid">
+          <div class="stat-tile">
+            <p class="stat-tile-value" id="statRespondents">0</p>
+            <p class="stat-tile-label">Respondents</p>
+          </div>
+          <div class="stat-tile">
+            <p class="stat-tile-value" id="statQuestions">0</p>
+            <p class="stat-tile-label">Questions</p>
+          </div>
+          <div class="stat-tile">
+            <p class="stat-tile-value" id="statMatched">0</p>
+            <p class="stat-tile-label">Matched answers</p>
+          </div>
+          <div class="stat-tile" id="statUnmatchedTile">
+            <p class="stat-tile-value" id="statUnmatched">0</p>
+            <p class="stat-tile-label">Unmatched answers</p>
+          </div>
+        </div>
+
+        <div class="scoring-section" id="unmatchedSection" hidden>
+          <p class="section-label">
+            <svg viewBox="0 0 24 24" style="width:16px;height:16px;color:var(--accent-600)" aria-hidden="true"><use href="#i-alert"></use></svg>
+            Unmatched answers - add rules for these to score them
+          </p>
+          <div class="table-scroll" style="max-height:200px;">
+            <table class="data-table" id="unmatchedTable"></table>
+          </div>
+        </div>
+
+        <div class="scoring-section">
+          <p class="section-label">Results preview</p>
+          <div class="table-scroll">
+            <table class="data-table" id="resultsTable"></table>
+          </div>
+        </div>
+
+        <div class="scoring-section">
+          <button type="button" class="btn btn-primary btn-lg btn-block" id="btnDownloadResults">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-download"></use></svg>
+            <span>Download Results Excel</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<footer class="footer">
+  <span class="footer-status"><span class="footer-status-dot"></span>Working offline</span>
+  <div class="footer-inner">
+    <span>© <span id="footerYear"></span> Amel Association International</span>
+  </div>
+</footer>
+
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+<!-- ============ ADD SCORE MODAL ============ -->
+<div class="modal-overlay" id="scoreModalOverlay" hidden>
+  <div class="modal modal-scores" role="dialog" aria-modal="true" aria-labelledby="scoreModalTitle">
+    <div class="modal-head">
+      <div class="modal-head-text">
+        <p class="modal-title" id="scoreModalTitle">Add scores</p>
+        <p class="modal-sub">Your answers are kept apart from the Excel file. If both have the same answer, yours is used.</p>
+      </div>
+      <button type="button" class="btn-icon" id="btnCloseScoreModal" aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"></use></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div id="scoreModalAlert"></div>
+      <div class="score-table-scroll" id="scoreTableScroll">
+        <p class="section-label">Your answers</p>
+        <table class="score-table">
+          <thead>
+            <tr><th scope="col">Answer</th><th scope="col">Score</th><th scope="col" aria-label="Remove"></th></tr>
+          </thead>
+          <tbody id="scoreRows"></tbody>
+        </table>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnAddScoreRow">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"></use></svg>
+          <span>Add answer</span>
+        </button>
+
+        <div class="score-file-section" id="scoreFileSection" hidden>
+          <p class="section-label">From the Excel file</p>
+          <div class="upload-file">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-sheet"></use></svg>
+            <div class="upload-file-info">
+              <p class="upload-file-name" id="scoreFileName"></p>
+              <p class="upload-file-meta" id="scoreFileMeta"></p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnScoreFileRemove" aria-label="Remove the Excel file">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"></use></svg>
+            </button>
+          </div>
+          <p class="score-row-question" id="scoreFileNote" hidden></p>
+          <table class="score-table">
+            <thead>
+              <tr><th scope="col">Answer</th><th scope="col">Score</th></tr>
+            </thead>
+            <tbody id="scoreFileRows"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-secondary btn-sm" id="btnScoreExcel">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-upload"></use></svg>
+        <span>Add Excel file</span>
+      </button>
+      <input type="file" id="rulesFileInput" accept=".xlsx,.xls" hidden>
+      <button type="button" class="btn btn-primary btn-sm" id="btnScoreDone">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"></use></svg>
+        <span>Done</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ RESULTS MODAL ============ -->
+<div class="modal-overlay" id="resultsModalOverlay" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="resultsModalTitle">
+    <div class="modal-head">
+      <div class="modal-head-text">
+        <p class="modal-title" id="resultsModalTitle">Scores calculated</p>
+        <p class="modal-sub" id="resultsModalSub"></p>
+      </div>
+      <button type="button" class="btn-icon" id="btnCloseResultsModal" aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"></use></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <button type="button" class="btn btn-secondary btn-lg btn-block" id="btnViewResults">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-sheet"></use></svg>
+        <span>View Results</span>
+      </button>
+      <button type="button" class="btn btn-primary btn-lg btn-block" id="btnModalDownload">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-download"></use></svg>
+        <span>Download Excel</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<script src="js/common.js"></script>
+<script src="js/scoring.js"></script>
+<script src="js/theme.js"></script>
+<script src="js/vendor/gsap.min.js"></script>
+<script src="js/vendor/lenis.min.js"></script>
+<script src="js/ui.js"></script>
+<script>document.getElementById("footerYear").textContent = new Date().getFullYear();</script>
+</body>
+</html>

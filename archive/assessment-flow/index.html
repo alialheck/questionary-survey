@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Group Assessment &amp; Scoring System | Amel Association</title>
+<meta name="description" content="Answer the indicator bank questions for a sector and indicator group, one question at a time.">
+<link rel="icon" type="image/png" href="/img/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="assess-shell">
+
+  <!-- ============ HEADER ============ -->
+  <header class="assess-header">
+    <div class="assess-header-inner">
+      <div class="assess-brand">
+        <img src="/img/logo.png" alt="Amel Association International" class="assess-logo">
+        <div class="assess-title">
+          <h1>Group Assessment &amp; Scoring System</h1>
+          <p>Sector &rarr; Indicator Group &rarr; Questions &rarr; Suggested Answers</p>
+        </div>
+      </div>
+      <a href="/" class="assess-nav-link">
+        Questionnaire Builder
+        <svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </a>
+    </div>
+
+    <ol class="stepper" id="stepper">
+      <li class="step active" data-step="1">
+        <span class="step-circle">1</span>
+        <span class="step-label">Sector</span>
+      </li>
+      <li class="step-line"></li>
+      <li class="step" data-step="2">
+        <span class="step-circle">2</span>
+        <span class="step-label">Indicator Group</span>
+      </li>
+      <li class="step-line"></li>
+      <li class="step" data-step="3">
+        <span class="step-circle">3</span>
+        <span class="step-label">Questions</span>
+      </li>
+      <li class="step-line"></li>
+      <li class="step" data-step="4">
+        <span class="step-circle">4</span>
+        <span class="step-label">Summary</span>
+      </li>
+    </ol>
+  </header>
+
+  <!-- ============ ERROR BANNER ============ -->
+  <div class="error-banner" id="errorBanner" hidden>
+    <svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.29 3.86l-8.18 14.14A2 2 0 0 0 3.82 21h16.36a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span id="errorBannerText"></span>
+  </div>
+
+  <!-- ============ MAIN ============ -->
+  <main class="assess-main">
+
+    <!-- ---------- SCREEN 1: SECTOR ---------- -->
+    <section class="screen active" id="screen-sectors" aria-labelledby="sectors-heading">
+      <div class="screen-head">
+        <h2 id="sectors-heading">Choose a Sector</h2>
+        <p class="screen-sub">Sectors are read live from the reference workbook. Select one to see its indicator groups.</p>
+      </div>
+
+      <div class="card-grid" id="sectorGrid"></div>
+    </section>
+
+    <!-- ---------- SCREEN 2: INDICATOR GROUP ---------- -->
+    <section class="screen" id="screen-groups" aria-labelledby="groups-heading">
+      <button type="button" class="back-link" id="btnBackToSectors">
+        <svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Back to Sectors
+      </button>
+      <div class="screen-head">
+        <h2 id="groups-heading">Choose an Indicator Group</h2>
+        <p class="screen-sub">Indicator groups in <strong id="activeSectorName">—</strong></p>
+      </div>
+
+      <div class="card-grid" id="groupGrid"></div>
+    </section>
+
+    <!-- ---------- SCREEN 3: QUESTIONS ---------- -->
+    <section class="screen" id="screen-questions" aria-labelledby="questions-heading">
+      <button type="button" class="back-link" id="btnBackToGroups">
+        <svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Back to Indicator Groups
+      </button>
+
+      <div class="screen-head questions-head">
+        <div>
+          <h2 id="questions-heading">Answer the Questions</h2>
+          <p class="screen-sub">
+            <strong id="activeGroupName">—</strong>
+          </p>
+        </div>
+        <div class="progress-wrap">
+          <div class="progress-track">
+            <div class="progress-fill" id="progressFill"></div>
+          </div>
+          <span class="progress-text" id="progressText">Question 1 of 1</span>
+        </div>
+      </div>
+
+      <div class="question-card" id="questionCard">
+        <span class="question-category" id="questionCategory">Indicator</span>
+        <h3 class="question-text" id="questionText">Question text goes here</h3>
+
+        <div id="answerArea"></div>
+      </div>
+
+      <div class="screen-actions between">
+        <button class="btn btn-ghost" id="btnPrev">
+          <svg viewBox="0 0 24 24" class="icon icon-left" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Previous
+        </button>
+        <div class="dots" id="questionDots"></div>
+        <button class="btn btn-primary" id="btnNext" disabled>
+          Next
+          <svg viewBox="0 0 24 24" class="icon icon-right" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- ---------- SCREEN 4: SUMMARY ---------- -->
+    <section class="screen" id="screen-summary" aria-labelledby="summary-heading">
+      <div class="submitted-banner">
+        <span class="submitted-check">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+        </span>
+        <div>
+          <h2 id="summary-heading">Your response has been recorded</h2>
+          <p class="screen-sub">
+            <strong id="summaryPath">—</strong>
+          </p>
+        </div>
+      </div>
+
+      <div class="summary-panel">
+        <div class="summary-list" id="summaryList"></div>
+      </div>
+
+      <div class="notes-panel" id="notesPanel">
+        <label for="assessorNotes">Assessor Notes</label>
+        <textarea id="assessorNotes" rows="4" placeholder="Add optional comments about this assessment..."></textarea>
+        <p class="print-notes-text" id="printNotesText"></p>
+      </div>
+
+      <div class="screen-actions">
+        <button class="btn btn-ghost" id="btnPrint">
+          <svg viewBox="0 0 24 24" class="icon icon-left" aria-hidden="true"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6v-8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Print Summary
+        </button>
+        <button class="btn btn-primary" id="btnRestart">
+          Submit Another Response
+          <svg viewBox="0 0 24 24" class="icon icon-right" aria-hidden="true"><path d="M4 4v6h6M20 20v-6h-6M5 15a7 7 0 0 0 12.9 3.2M19 9a7 7 0 0 0-12.9-3.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="assess-footer">
+    <img src="/img/mark.png" alt="" class="footer-mark">
+    <p>&copy; <span id="year"></span> Amel Association International — Group Assessment &amp; Scoring System</p>
+  </footer>
+
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>

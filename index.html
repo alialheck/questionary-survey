@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Livelihood Program Survey Management — Amel Association International</title>
+<meta name="description" content="Build and export structured Excel questionnaires from the indicator bank.">
+<link rel="icon" type="image/png" href="img/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<script>
+(function () {
+  try {
+    if (localStorage.getItem("amel-theme") === "dark") document.documentElement.setAttribute("data-theme", "dark");
+  } catch (_) {}
+  // Hidden until js/ui.js plays the entrance animation (or 1.5 s, whichever is first).
+  document.documentElement.classList.add("is-booting");
+  setTimeout(function () { document.documentElement.classList.remove("is-booting"); }, 1500);
+})();
+</script>
+</head>
+<body>
+
+<!-- ============ ICON SPRITE ============ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <g id="i-check"><path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="i-chevron"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="i-search"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.5-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g>
+    <g id="i-x"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g>
+    <g id="i-layers"><path d="m12 3 9 5-9 5-9-5 9-5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="m3 14 9 5 9-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></g>
+    <g id="i-folder"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></g>
+    <g id="i-tag"><path d="M3 12V5a2 2 0 0 1 2-2h7l9 9-9 9-9-9Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="8" cy="8" r="1.4" fill="currentColor"/></g>
+    <g id="i-list"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g>
+    <g id="i-trash"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-13M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="i-up"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="i-down"><path d="M12 5v14M19 12l-7 7-7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="i-download"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M3 17v2a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="i-alert"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.5v5.5M12 16.2h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g>
+    <g id="i-check-circle"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="m8.5 12 2.5 2.5 4.5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="i-inbox"><path d="M3 13h5l1.5 3h5L16 13h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.5 5h13l2.5 8v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5l2.5-8Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></g>
+    <g id="i-refresh"><path d="M3 12a9 9 0 0 1 15.5-6.2M21 12a9 9 0 0 1-15.5 6.2M18 3v5h-5M6 21v-5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="i-moon"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="i-sun"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2M12 20v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M2 12h2M20 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g>
+    <g id="i-sheet"><rect x="3.5" y="4" width="17" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 9.5h17M9.5 9.5V20M15 9.5V20" fill="none" stroke="currentColor" stroke-width="2"/></g>
+    <g id="i-external"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 3h6v6M10 14 21 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="i-logic"><circle cx="6" cy="6" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="12" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="6" cy="18" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 8.2v7.6M8.2 6H11a3 3 0 0 1 3 3v0a3 3 0 0 0 1.8 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g>
+    <g id="i-calculator"><rect x="4.5" y="3" width="15" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7.5 7.5h9M7.5 12h.01M12 12h.01M16.5 12h.01M7.5 16h.01M12 16h.01M16.5 15.5v4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="i-expand"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="i-database"><ellipse cx="12" cy="5.5" rx="7" ry="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 5.5v6.5c0 1.7 3.1 3 7 3s7-1.3 7-3V5.5M5 12v6.5c0 1.7 3.1 3 7 3s7-1.3 7-3V12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g>
+    <g id="i-clipboard"><rect x="6" y="4" width="12" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 4V3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1" fill="none" stroke="currentColor" stroke-width="2"/><path d="m9 13 2 2 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+  </defs>
+</svg>
+
+<!-- ============ TOP BAR ============ -->
+<header class="topbar">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <g id="n-home"><path d="m12 3 9 5-9 5-9-5 9-5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="m3 14 9 5 9-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></g>
+      <g id="n-database"><ellipse cx="12" cy="5.5" rx="7" ry="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 5.5v6.5c0 1.7 3.1 3 7 3s7-1.3 7-3V5.5M5 12v6.5c0 1.7 3.1 3 7 3s7-1.3 7-3V12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g>
+      <g id="n-clipboard"><rect x="6" y="4" width="12" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 4V3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1" fill="none" stroke="currentColor" stroke-width="2"/><path d="m9 13 2 2 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <g id="n-calculator"><rect x="4.5" y="3" width="15" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7.5 7.5h9M7.5 12h.01M12 12h.01M16.5 12h.01M7.5 16h.01M12 16h.01M16.5 15.5v4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <g id="n-kobo"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M3 17v2a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <g id="n-shield"><path d="M12 3 5 6v5.5c0 4.3 3 8.2 7 9.5 4-1.3 7-5.2 7-9.5V6l-7-3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="m9 12 2 2 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <g id="n-refresh"><path d="M3 12a9 9 0 0 1 15.5-6.2M21 12a9 9 0 0 1-15.5 6.2M18 3v5h-5M6 21v-5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <g id="n-moon"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <g id="n-sun"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2M12 20v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M2 12h2M20 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g>
+      <g id="n-chevron"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <g id="n-key"><circle cx="8" cy="15" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="m10.8 12.2 9.2-9.2M17 6l3 3M14.5 8.5l2 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <g id="n-logout"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+    </defs>
+  </svg>
+  <div class="topbar-inner">
+    <a class="brand" href="index.html" aria-label="Amel Association International - Survey Management">
+      <span class="topbar-mark-badge">
+        <img src="img/mark.png" alt="" class="topbar-mark">
+      </span>
+      <span class="brand-text">
+        <span class="brand-name">Amel Association</span>
+        <span class="brand-sub">Livelihood Survey Toolkit</span>
+      </span>
+    </a>
+    <nav class="nav" aria-label="Main">
+      <span class="nav-pill" aria-hidden="true"></span>
+      <a class="nav-link" href="index.html" aria-current="page" title="Survey Management" aria-label="Survey Management">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#n-home"></use></svg>
+        <span class="nav-label">Survey Management</span>
+      </a>
+      <a class="nav-link" href="question-bank.html" title="Question Bank" aria-label="Question Bank">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#n-database"></use></svg>
+        <span class="nav-label">Question Bank</span>
+      </a>
+      <a class="nav-link" href="immediate-generating.html" title="Immediate Generating" aria-label="Immediate Generating">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#n-clipboard"></use></svg>
+        <span class="nav-label">Immediate Generating</span>
+      </a>
+      <a class="nav-link" href="scoring.html" title="Scoring" aria-label="Scoring">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#n-calculator"></use></svg>
+        <span class="nav-label">Scoring</span>
+      </a>
+    </nav>
+    <div class="topbar-actions">
+      <button type="button" class="btn btn-ghost btn-sm" id="btnReload"
+              title="Re-read the source workbook from disk" aria-label="Refresh data from the source workbook">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#n-refresh"></use></svg>
+        <span class="btn-label">Refresh data</span>
+      </button>
+      <div class="user-menu" id="userMenu">
+        <button type="button" class="user-button" id="userMenuButton" aria-haspopup="menu" aria-expanded="false" aria-controls="userMenuList">
+          <span class="user-avatar" id="userAvatar" aria-hidden="true"></span>
+          <span class="user-dot" id="userDot" hidden></span>
+          <span class="user-name" id="userName">Account</span>
+          <svg class="user-caret" viewBox="0 0 24 24" aria-hidden="true"><use href="#n-chevron"></use></svg>
+        </button>
+        <div class="user-dropdown" id="userMenuList" role="menu" aria-labelledby="userMenuButton" hidden>
+          <div class="user-dropdown-head">
+            <p class="user-dropdown-name" id="userMenuName"></p>
+            <p class="user-dropdown-role" id="userMenuRole"></p>
+          </div>
+          <a role="menuitem" class="user-dropdown-item" href="admin.html" id="menuAdmin" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#n-shield"></use></svg>
+            <span>Access requests</span>
+            <span class="nav-count" id="menuAdminCount" hidden></span>
+          </a>
+          <button type="button" role="menuitem" class="user-dropdown-item" id="btnThemeToggle" aria-pressed="false"
+                  title="Switch to dark mode">
+            <svg class="theme-icon-dark" viewBox="0 0 24 24" aria-hidden="true"><use href="#n-moon"></use></svg>
+            <svg class="theme-icon-light" viewBox="0 0 24 24" aria-hidden="true"><use href="#n-sun"></use></svg>
+            <span class="btn-label">Dark mode</span>
+          </button>
+          <button type="button" role="menuitem" class="user-dropdown-item" id="btnChangePassword">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#n-key"></use></svg>
+            <span>Change password</span>
+          </button>
+          <button type="button" role="menuitem" class="user-dropdown-item is-danger" id="btnLogout">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#n-logout"></use></svg>
+            <span>Sign out</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <span class="scroll-progress" aria-hidden="true"></span>
+</header>
+<script src="js/session.js"></script>
+
+<main class="page">
+
+  <header class="hero">
+    <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Livelihood Program</p>
+    <h1 class="hero-title">Survey <em>Management</em></h1>
+  </header>
+
+  <!-- ============ WORKFLOW ============ -->
+  <ol class="steps" id="steps" aria-label="Progress">
+    <li class="step is-current" data-step="1">
+      <span class="step-dot" aria-hidden="true">1</span>
+      <span class="step-text">
+        <span class="step-label">Sectors</span>
+        <span class="step-value" data-step-value="sector"></span>
+      </span>
+    </li>
+    <li class="step-line" aria-hidden="true"></li>
+    <li class="step" data-step="2">
+      <span class="step-dot" aria-hidden="true">2</span>
+      <span class="step-text">
+        <span class="step-label">Indicator groups</span>
+        <span class="step-value" data-step-value="group"></span>
+      </span>
+    </li>
+    <li class="step-line" aria-hidden="true"></li>
+    <li class="step" data-step="3">
+      <span class="step-dot" aria-hidden="true">3</span>
+      <span class="step-text">
+        <span class="step-label">Questions</span>
+        <span class="step-value" data-step-value="questions"></span>
+      </span>
+    </li>
+  </ol>
+
+  <div class="workspace">
+
+    <!-- ==================== WORKING COLUMN ==================== -->
+    <div class="column">
+
+      <!-- ---------- Selection panel ---------- -->
+      <section class="panel" aria-labelledby="selection-title">
+        <div class="panel-head">
+          <div class="panel-head-text">
+            <h2 class="panel-title" id="selection-title">Source selection</h2>
+            <p class="panel-sub">Narrow the indicator bank down to one or more sectors and indicator groups.</p>
+          </div>
+          <div class="panel-head-aside">
+            <div class="segmented" id="languageFilter" role="group" aria-label="Show questions in English, Arabic, or both">
+              <button type="button" data-lang="en" aria-pressed="true">EN</button>
+              <button type="button" data-lang="ar" aria-pressed="false">AR</button>
+              <button type="button" data-lang="both" aria-pressed="false">EN+AR</button>
+            </div>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div id="selectionAlert"></div>
+          <div class="field-grid">
+            <div class="field">
+              <label class="field-label" for="sectorTrigger">
+                <span class="field-step" aria-hidden="true">1</span> Sectors
+              </label>
+              <div class="combobox" data-combobox="sector"></div>
+              <p class="field-hint" data-hint="sector">Choose one or more sectors to begin.</p>
+            </div>
+            <div class="field">
+              <label class="field-label" for="groupTrigger">
+                <span class="field-step" aria-hidden="true">2</span> Indicator groups
+              </label>
+              <div class="combobox" data-combobox="group"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- Available questions ---------- -->
+      <section class="panel" id="questionsPanel" aria-labelledby="questions-title">
+        <div class="panel-head">
+          <div class="panel-head-text">
+            <h2 class="panel-title" id="questions-title">Available questions</h2>
+            <p class="panel-sub" id="questionsSub">Select one or more indicator groups to load their questions.</p>
+          </div>
+          <div class="panel-head-aside">
+            <span class="badge badge-neutral" id="questionsShown" hidden></span>
+          </div>
+        </div>
+
+        <div class="toolbar" id="questionsToolbar" hidden>
+          <div class="search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"></use></svg>
+            <label class="sr-only" for="questionSearch">Search questions</label>
+            <input type="search" id="questionSearch" placeholder="Search questions and answer choices…" autocomplete="off">
+            <button type="button" class="search-clear" id="questionSearchClear" hidden aria-label="Clear search">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"></use></svg>
+            </button>
+          </div>
+          <div class="segmented" id="typeFilter" role="group" aria-label="Filter by answer type">
+            <button type="button" data-type="all" aria-pressed="true">All</button>
+            <button type="button" data-type="choice" aria-pressed="false">Choice</button>
+            <button type="button" data-type="numeric" aria-pressed="false">Numeric</button>
+            <button type="button" data-type="text" aria-pressed="false">Text</button>
+          </div>
+          <div class="toolbar-actions">
+            <button type="button" class="btn btn-link" id="btnSelectAll">Select all</button>
+            <button type="button" class="btn btn-link" id="btnClearVisible">Clear</button>
+          </div>
+        </div>
+
+        <div class="panel-body panel-body-flush">
+          <div class="qlist" id="questionList" role="group" aria-labelledby="questions-title"></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ==================== SIDEBAR ==================== -->
+    <aside class="sidebar">
+      <section class="panel" aria-labelledby="preview-title">
+        <div class="panel-head">
+          <div class="panel-head-text">
+            <h2 class="panel-title" id="preview-title">Questionnaire preview</h2>
+          </div>
+          <div class="panel-head-aside">
+            <span class="badge badge-count is-zero" id="previewCount" aria-live="polite">0</span>
+            <button type="button" class="view-link" id="btnOpenLogicModal"
+                    title="Open a bigger view to edit skip logic"
+                    aria-label="Open a bigger view of the questionnaire preview to edit skip logic">
+              <span>View</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="bulk-action" data-bulk-other-specify hidden>
+          <span class="bulk-action-label"></span>
+          <button type="button" class="logic-switch" role="switch" aria-checked="false"
+                  aria-label="Require a specify text box when &quot;Other&quot; is chosen, for every question">
+          </button>
+        </div>
+
+        <div class="panel-body panel-body-flush">
+          <ol class="preview-list" id="previewList"></ol>
+        </div>
+
+        <div class="panel-foot">
+          <div class="summary" id="summary">
+            <div class="summary-row">
+              <span class="summary-key">Sectors</span>
+              <span class="summary-val is-empty" data-summary="sector">Not selected</span>
+            </div>
+            <div class="summary-row">
+              <span class="summary-key">Indicator groups</span>
+              <span class="summary-val is-empty" data-summary="group">Not selected</span>
+            </div>
+            <div class="summary-row" id="summaryScopeRow" hidden>
+              <span class="summary-key">Scope</span>
+              <span class="summary-val" data-summary="scope"></span>
+            </div>
+            <div class="summary-total">
+              <span class="summary-total-label">Questions to export</span>
+              <span class="summary-total-value" id="summaryTotal">0</span>
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="field" style="margin-bottom:var(--sp-3)">
+            <span class="field-label">Export format</span>
+            <div class="segmented segmented-wrap" id="formatFilter" role="group" aria-label="Choose export format">
+              <button type="button" data-format="xlsx" aria-pressed="true">Excel</button>
+              <button type="button" data-format="xlsform" aria-pressed="false">XLSForm</button>
+              <button type="button" data-format="docx" aria-pressed="false">Word</button>
+              <button type="button" data-format="pdf" aria-pressed="false">PDF</button>
+              <button type="button" data-format="kobo" aria-pressed="false">Submit to Kobo</button>
+            </div>
+          </div>
+
+          <button type="button" class="btn btn-primary btn-lg btn-block" id="btnGenerate" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-sheet"></use></svg>
+            <span id="btnGenerateLabel">Generate Excel questionnaire</span>
+          </button>
+
+          <div style="margin-top:var(--sp-2)">
+            <button type="button" class="btn btn-ghost btn-sm btn-block" id="btnClearAll" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-trash"></use></svg>
+              <span>Clear entire selection</span>
+            </button>
+          </div>
+        </div>
+      </section>
+    </aside>
+
+  </div>
+</main>
+
+<footer class="footer">
+  <span class="footer-status"><span class="footer-status-dot"></span>Working offline</span>
+  <div class="footer-inner">
+    <span>© <span id="footerYear"></span> Amel Association International</span>
+  </div>
+</footer>
+
+<!-- ============ QUESTIONNAIRE PREVIEW & LOGIC (FULL VIEW) MODAL ============ -->
+<div class="modal-overlay" id="logicModalOverlay" hidden>
+  <div class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="logicModalTitle">
+    <div class="modal-head">
+      <div class="modal-head-text">
+        <p class="modal-title" id="logicModalTitle">Questionnaire preview &amp; logic</p>
+        <p class="modal-sub">Review the selected questions and add skip logic, validation, or an "Other" specify box.</p>
+      </div>
+      <button type="button" class="btn-icon" id="btnCloseLogicModal" aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"></use></svg>
+      </button>
+    </div>
+    <div class="modal-body modal-body-flush">
+      <div class="bulk-action" data-bulk-other-specify hidden>
+        <span class="bulk-action-label"></span>
+        <button type="button" class="logic-switch" role="switch" aria-checked="false"
+                aria-label="Require a specify text box when &quot;Other&quot; is chosen, for every question">
+        </button>
+      </div>
+      <ol class="preview-list preview-list-modal" id="previewListModal"></ol>
+    </div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+<script src="js/app.js"></script>
+<script src="js/theme.js"></script>
+<script src="js/vendor/gsap.min.js"></script>
+<script src="js/vendor/lenis.min.js"></script>
+<script src="js/ui.js"></script>
+<script>document.getElementById("footerYear").textContent = new Date().getFullYear();</script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+# Secrets - never commit. Copy backend/.env.example to backend/.env instead.
+.env
+.env.*
+!.env.example
+
+# Local data: accounts, password hashes and sign-ins, saved scores, the
+# question bank cache, and Excel's temporary files
+backend/data/auth/
+backend/data/scoring_reference/
+backend/data/*.sqlite3
+backend/data/*.sqlite3-*
+backend/data/B12B7D00
+backend/data/~$*
+backend/uvicorn.log
+*.log
+
+# Python and tools
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+.vscode/
+.claude/

@@ -1,0 +1,23 @@
+# Runs the image locally, like it runs in the cloud (Gemma 4 on OpenRouter)
+# but with local storage (docker compose up --build). Settings and secrets -
+# OPENROUTER_API_KEY included - come from backend/.env (copy backend/.env.example).
+services:
+  app:
+    build: .
+    image: evaluation-app:latest
+    ports:
+      - "8000:8000"
+    env_file:
+      - backend/.env
+    environment:
+      APP_ENV: development
+    volumes:
+      # Keeps the uploaded scoring reference across container restarts.
+      - scoring_reference:/app/backend/data/scoring_reference
+      # Keeps accounts, access requests and sign-ins.
+      - auth:/app/backend/data/auth
+    restart: unless-stopped
+
+volumes:
+  scoring_reference:
+  auth:
