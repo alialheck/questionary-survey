@@ -118,7 +118,7 @@
       } catch (_) {
         /* response wasn't JSON */
       }
-      throw new Error(detail);
+      throw Object.assign(new Error(detail), { status: res.status });
     }
     return res;
   }
@@ -1714,7 +1714,8 @@
         );
       }
     } catch (error) {
-      toast("error", `Could not generate the ${format.buttonLabel.toLowerCase()}`, error.message);
+      toast("error", `Could not generate the ${format.buttonLabel.toLowerCase()}`, error.message,
+        error.status === 409 ? { label: "Link Kobo account", iconId: "i-external", href: "kobo-account.html" } : null);
     } finally {
       state.isGenerating = false;
       paintGenerateButton();

@@ -69,7 +69,7 @@ def extract_asset_uid(link: str) -> str:
 
 
 def fetch_asset(asset_uid: str) -> dict:
-    response = requests.get(f"{BASE_URL}/api/v2/assets/{asset_uid}/", headers=_headers(), timeout=20)
+    response = requests.get(f"{BASE_URL}/api/v2/assets/{asset_uid}/", headers=_headers(kobo.server_account()), timeout=20)
     if response.status_code == 404:
         raise KoboError("Form not found - check the link, and that it belongs to the account in KOBO_TOKEN.")
     if response.status_code != 200:
@@ -358,7 +358,7 @@ def import_links(links: list, share_with: str = "") -> list:
         try:
             asset = fetch_from_link(link)
             name = asset.get("name") or "Form"
-            created = kobo.submit_xlsform(build_xlsform(asset), f"{_safe_name(name)}.xlsx")
+            created = kobo.submit_xlsform(kobo.server_account(), build_xlsform(asset), f"{_safe_name(name)}.xlsx")
         except (KoboError, XLSFormValidationError) as error:
             results.append({"link": link, "error": str(error)})
             continue

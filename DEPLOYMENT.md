@@ -175,7 +175,7 @@ Secrets go only into Northflank, never into Git.
    | `OPENROUTER_MODEL` | `google/gemma-4-26b-a4b-it:free` | |
    | `ADMIN_USERNAME` | `ali al heck` | |
    | `ADMIN_PASSWORD` | the admin password (at least 8 characters). Only used on the first start, to create the admin; remove it afterwards. | **yes** |
-   | `KOBO_TOKEN` | your KoboToolbox API key (the value in your local `backend/.env`) | **yes** |
+   | `KOBO_LINK_KEY` | a long random secret that encrypts the KoboToolbox keys people save: `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Keep it: if it changes, everyone links their account again. | **yes** |
    | `KOBO_SERVER` | `https://eu.kobotoolbox.org` | |
    | `COOKIE_SECURE` | `true` | |
    | `APP_PUBLIC_URL` | fill in after step 6, e.g. `https://app--amel-survey--xxxx.code.run` | |
@@ -359,7 +359,8 @@ comments. A blank value means "use the default".
 | `MAX_UPLOAD_MB` | 15 | Biggest upload accepted |
 | `MAX_UPLOAD_FILES` | 10 | Most files in one upload |
 | `KOBO_SERVER` | `https://eu.kobotoolbox.org` | KoboToolbox server |
-| `KOBO_TOKEN` | empty | **Secret.** KoboToolbox API key |
+| `KOBO_LINK_KEY` | empty | **Secret.** Encrypts the KoboToolbox API keys people save (at least 32 characters). Required in the cloud to link accounts and submit forms. |
+| `KOBO_TOKEN` | empty | **Secret, optional.** Only for scripts; the website submits with each person's own key |
 
 ## Security notes
 

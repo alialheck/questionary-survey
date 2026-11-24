@@ -47,6 +47,16 @@ CREATE TABLE IF NOT EXISTS password_resets (
     decided_at TEXT,
     decided_by TEXT
 );
+
+-- Each person's own KoboToolbox account (token: their API key, encrypted by
+-- kobo_accounts.py).
+CREATE TABLE IF NOT EXISTS kobo_accounts (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    server TEXT NOT NULL,
+    username TEXT NOT NULL,
+    token TEXT NOT NULL,
+    linked_at TEXT NOT NULL
+);
 """
 
 USER_FIELDS = ("id", "username", "password_hash", "role", "status", "requested_at", "decided_at", "decided_by")
@@ -126,6 +136,7 @@ class SqliteStore:
         self._run(
             ("DELETE FROM sessions WHERE user_id = ?", (user_id,)),
             ("DELETE FROM password_resets WHERE user_id = ?", (user_id,)),
+            ("DELETE FROM kobo_accounts WHERE user_id = ?", (user_id,)),
             ("DELETE FROM users WHERE id = ?", (user_id,)),
         )
 
@@ -186,6 +197,19 @@ class SqliteStore:
             ("DELETE FROM password_resets WHERE id = ?", (reset["id"],)),
         )
 
+    # KoboToolbox accounts
+    def kobo_account(self, user_id: int) -> Optional[dict]:
+        return self._one("SELECT * FROM kobo_accounts WHERE user_id = ?", (user_id,))
+
+    def save_kobo_account(self, user_id: int, server: str, username: str, token: str, linked_at: str) -> None:
+        self._run((
+            "INSERT OR REPLACE INTO kobo_accounts (user_id, server, username, token, linked_at) VALUES (?, ?, ?, ?, ?)",
+            (user_id, server, username, token, linked_at),
+        ))
+
+    def delete_kobo_account(self, user_id: int) -> None:
+        self._run(("DELETE FROM kobo_accounts WHERE user_id = ?", (user_id,)))
+
 
 class MongoStore:
     """Collections users, sessions, password_resets (and counters for the
@@ -197,6 +221,7 @@ class MongoStore:
         self.users = db["users"]
         self.sessions = db["sessions"]
         self.resets = db["password_resets"]
+        self.kobo_accounts = db["kobo_accounts"]  # _id: the user's id
 
     @staticmethod
     def _user(doc: Optional[dict]) -> Optional[dict]:
@@ -258,6 +283,7 @@ class MongoStore:
     def delete_user(self, user_id: int) -> None:
         self.sessions.delete_many({"user_id": user_id})
         self.resets.delete_many({"user_id": user_id})
+        self.kobo_accounts.delete_one({"_id": user_id})
         self.users.delete_one({"_id": user_id})
 
     # sessions
@@ -307,6 +333,20 @@ class MongoStore:
         self.users.update_one({"_id": reset["user_id"]}, {"$set": {"password_hash": password_hash}})
         self.sessions.delete_many({"user_id": reset["user_id"]})
         self.resets.delete_one({"_id": reset["id"]})
+
+    # KoboToolbox accounts
+    def kobo_account(self, user_id: int) -> Optional[dict]:
+        return self.kobo_accounts.find_one({"_id": user_id})
+
+    def save_kobo_account(self, user_id: int, server: str, username: str, token: str, linked_at: str) -> None:
+        self.kobo_accounts.replace_one(
+            {"_id": user_id},
+            {"_id": user_id, "server": server, "username": username, "token": token, "linked_at": linked_at},
+            upsert=True,
+        )
+
+    def delete_kobo_account(self, user_id: int) -> None:
+        self.kobo_accounts.delete_one({"_id": user_id})
 
 
 def open_store(sqlite_path: Path):

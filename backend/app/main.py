@@ -24,6 +24,7 @@ from . import (
     excel_loader,
     indicator_bank_loader,
     kobo,
+    kobo_accounts,
     kobo_scoring,
     localization,
     ollama_split,
@@ -419,6 +420,47 @@ def delete_account(user_id: int, request: Request):
     return {"status": "deleted"}
 
 
+# ---------------------------------------------------------------- KoboToolbox account
+
+class KoboLink(BaseModel):
+    server: str = Field("", max_length=200)
+    api_key: str = Field("", max_length=200)
+
+
+@app.get("/api/kobo-account")
+def kobo_account_status(request: Request):
+    return kobo_accounts.status(request.state.user["id"])
+
+
+@app.put("/api/kobo-account")
+def link_kobo_account(body: KoboLink, request: Request):
+    """Links the signed-in person's own account; nobody else's can be set."""
+    try:
+        kobo_accounts.link(request.state.user["id"], body.server, body.api_key)
+    except kobo_accounts.NotSetUp as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    except kobo.KoboError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    return kobo_accounts.status(request.state.user["id"])
+
+
+@app.delete("/api/kobo-account")
+def unlink_kobo_account(request: Request):
+    kobo_accounts.unlink(request.state.user["id"])
+    return kobo_accounts.status(request.state.user["id"])
+
+
+def _kobo_account(request: Request) -> kobo.Account:
+    """The account this person's forms go to. 409 when none is linked - the
+    pages then offer the Kobo account page."""
+    try:
+        return kobo_accounts.account_for(request.state.user["id"])
+    except kobo_accounts.NotLinked as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    except kobo_accounts.NotSetUp as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+
+
 @app.get("/health")
 def health():
     """Liveness: the process answers."""
@@ -652,13 +694,14 @@ def generate_xlsform(payload: QuestionnaireRequest):
 
 
 @app.post("/api/questionnaire/submit-kobo")
-def submit_to_kobo(payload: QuestionnaireRequest):
+def submit_to_kobo(payload: QuestionnaireRequest, request: Request):
     """Builds the XLSForm from the selected questions and submits it
     directly into the user's KoboToolbox account as a new draft project."""
+    account = _kobo_account(request)
     xlsx_bytes = _build_xlsform_bytes(payload)
     filename = f"xlsform-{datetime.now():%Y%m%d-%H%M%S}.xlsx"
     try:
-        return kobo.submit_xlsform(xlsx_bytes, filename)
+        return kobo.submit_xlsform(account, xlsx_bytes, filename)
     except kobo.KoboError as error:
         raise HTTPException(status_code=502, detail=str(error)) from error
 
@@ -690,28 +733,6 @@ def generate_pdf(payload: QuestionnaireRequest):
     pdf_bytes = pdf_export.build_pdf(questions, sector_names, group_names)
     filename = f"questionnaire-{datetime.now():%Y%m%d-%H%M%S}.pdf"
     return _file_response(pdf_bytes, filename, "application/pdf")
-
-
-@app.get("/api/kobo/questionnaires")
-def list_kobo_questionnaires():
-    """Every deployed KoboToolbox project, for the Scoring Calculation
-    page's questionnaire picker."""
-    try:
-        return kobo.list_questionnaires()
-    except kobo.KoboError as error:
-        raise HTTPException(status_code=502, detail=str(error)) from error
-
-
-@app.get("/api/kobo/questionnaires/{asset_uid}/submissions")
-def get_kobo_submissions(asset_uid: str):
-    """A form's questions (in form order) plus every submitted response,
-    for the "Refresh Submissions" preview and as the scoring input."""
-    try:
-        questions = kobo.get_form_questions(asset_uid)
-        submissions = kobo.get_submissions(asset_uid)
-    except kobo.KoboError as error:
-        raise HTTPException(status_code=502, detail=str(error)) from error
-    return {"questions": questions, "submissions": submissions}
 
 
 def _saved_scores() -> dict:
@@ -956,6 +977,7 @@ async def pre_post_generate_xlsform(
 
 @app.post("/api/pre-post/submit-kobo")
 async def pre_post_submit_kobo(
+    request: Request,
     file: Optional[UploadFile] = File(None),
     files: Optional[List[UploadFile]] = File(None),
     order: str = Form("[]"),
@@ -966,11 +988,12 @@ async def pre_post_submit_kobo(
 ):
     """Builds one XLSForm from the upload(s) and submits it directly into the
     user's KoboToolbox account as a new draft project."""
+    account = await run_in_threadpool(_kobo_account, request)
     uploads = await _read_uploads(file, files)
     xlsx_bytes = _build_one_pre_post_form(uploads, order, logic, language, translations, filled)
     filename = f"pre-post-{datetime.now():%Y%m%d-%H%M%S}.xlsx"
     try:
-        return kobo.submit_xlsform(xlsx_bytes, filename)
+        return await run_in_threadpool(kobo.submit_xlsform, account, xlsx_bytes, filename)
     except kobo.KoboError as error:
         raise HTTPException(status_code=502, detail=str(error)) from error
 
@@ -1107,6 +1130,7 @@ async def pre_post_generate_xlsforms(
 
 @app.post("/api/pre-post/submit-kobo-forms")
 async def pre_post_submit_kobo_forms(
+    request: Request,
     file: Optional[UploadFile] = File(None),
     files: Optional[List[UploadFile]] = File(None),
     forms: str = Form("[]"),
@@ -1116,13 +1140,14 @@ async def pre_post_submit_kobo_forms(
 ):
     """Submits every form as its own KoboToolbox draft project. Returns one
     {"title", "url", "asset_uid"} or {"title", "error"} per form."""
+    account = await run_in_threadpool(_kobo_account, request)
     uploads = await _read_uploads(file, files)
     _order, logic_map = _parse_pre_post_edits("[]", logic)
     built = _build_pre_post_forms(uploads, _parse_pre_post_forms(forms), logic_map, _pre_post_language(language), _parse_filled(filled))
     results = []
     for title, filename, xlsx_bytes in built:
         try:
-            created = await run_in_threadpool(kobo.submit_xlsform, xlsx_bytes, filename)
+            created = await run_in_threadpool(kobo.submit_xlsform, account, xlsx_bytes, filename)
             results.append({"title": title, **created})
         except kobo.KoboError as error:
             results.append({"title": title, "error": str(error)})

@@ -1248,7 +1248,8 @@
         data && data.url ? { label: "Open in KoboToolbox", iconId: "i-external", href: data.url } : null
       );
     } catch (error) {
-      toast("error", "Could not submit to KoboToolbox", error.message);
+      toast("error", "Could not submit to KoboToolbox", error.message,
+        error.status === 409 ? { label: "Link Kobo account", iconId: "i-external", href: "kobo-account.html" } : null);
     } finally {
       state.isBusy = false;
       dom.btnPreview.disabled = false;

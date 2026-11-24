@@ -85,6 +85,11 @@ COOKIE_SECURE = env("COOKIE_SECURE", "auto").strip().lower()
 MONGODB_URI = env("MONGODB_URI", "").strip()
 MONGODB_DB = env("MONGODB_DB", "amel_survey").strip() or "amel_survey"
 
+# Encrypts the KoboToolbox API keys people save (see kobo_accounts.py): a
+# long random secret, required in production to link accounts. Changing it
+# means everyone links their account again. Local use makes its own.
+KOBO_LINK_KEY = env("KOBO_LINK_KEY", "")
+
 # Uploads: biggest file accepted, and most files in one request.
 MAX_UPLOAD_MB = float(env("MAX_UPLOAD_MB", "15"))
 MAX_UPLOAD_FILES = int(env("MAX_UPLOAD_FILES", "10"))
@@ -107,7 +112,10 @@ def production_problems() -> list:
 
 def production_warnings() -> list:
     """What works but probably isn't meant (logged on start)."""
+    warnings = []
     if IS_PRODUCTION and not MONGODB_URI:
-        return ["MONGODB_URI isn't set - accounts and saved scores live on the container's disk "
-                "and are lost on redeploy unless a persistent volume is mounted at backend/data"]
-    return []
+        warnings.append("MONGODB_URI isn't set - accounts and saved scores live on the container's disk "
+                        "and are lost on redeploy unless a persistent volume is mounted at backend/data")
+    if IS_PRODUCTION and not KOBO_LINK_KEY:
+        warnings.append("KOBO_LINK_KEY isn't set - nobody can link a KoboToolbox account or submit forms to one")
+    return warnings

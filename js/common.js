@@ -58,7 +58,7 @@ async function request(path, options) {
     } catch (_) {
       /* response wasn't JSON */
     }
-    throw new Error(detail);
+    throw Object.assign(new Error(detail), { status: res.status });
   }
   return res;
 }
