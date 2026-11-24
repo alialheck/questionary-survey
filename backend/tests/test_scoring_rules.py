@@ -124,6 +124,49 @@ class PerQuestionScoringTest(unittest.TestCase):
         self.assertEqual(result["unmatched"], [])
 
 
+class SevereDifficultyTest(unittest.TestCase):
+    """A lot of difficulty / Cannot do: 5 points once per respondent."""
+
+    LOOKUP = {kobo_scoring.normalize_answer(a): s for a, s in {
+        "No, no difficulty": 0.0, "Yes, some difficulty": 1.0, "Yes, a lot of difficulty": 2.0, "Cannot do at all": 3.0,
+        "نعم،صعوبة كبيرة": 2.0, "لا أستطيع القيام بذلك إطلاقًا": 3.0, "لا أستطيع السمع إطلاقًا": 3.0,
+    }.items()}
+
+    def _row(self, *answers):
+        questions = [{"name": f"q{i}", "label": f"Q{i}", "type": None, "choices": {}} for i in range(len(answers))]
+        return kobo_scoring.calculate_scores(questions, [{f"q{i}": a for i, a in enumerate(answers)}], self.LOOKUP)["rows"][0]
+
+    def test_counts_once_however_many_and_of_either_kind(self):
+        lot, cannot = "Yes, a lot of difficulty", "Cannot do at all"
+        for answers in ([lot], [lot] * 5, [cannot], [cannot] * 5, [lot, cannot],
+                        ["نعم,صعوبة كبيرة", "لا أستطيع السمع إطلاقًا", "لا أستطيع القيام بذلك إطلاقًا"],
+                        ["Difficulty hearing. Cannot do at all"]):
+            self.assertEqual(self._row(*answers)["Total Score"], 5.0, answers)
+
+    def test_other_answers_still_add_up(self):
+        row = self._row("Yes, a lot of difficulty", "Yes, some difficulty", "Cannot do at all", "Yes, some difficulty")
+        self.assertEqual([row[f"Q{i}"] for i in range(4)], [5.0, 1.0, 5.0, 1.0])
+        self.assertEqual(row["Total Score"], 7.0)
+
+    def test_the_communicating_question_scores_2_and_3_on_top(self):
+        english = ("Using your usual (customary) language, do you have difficulty communicating, "
+                   "for example understanding or being understood by others?")
+        arabic = "عند استخدام لغتك المعتادة، هل تواجه صعوبة في التواصل، مثل فهم الآخرين أو أن يفهمك الآخرون؟"
+        lot_ar, cannot_ar = "نعم،صعوبة كبيرة", "لا أستطيع القيام بذلك إطلاقًا"
+        for label in (english, arabic, f"7- {english} {arabic}"):
+            questions = [{"name": n, "label": l, "type": None, "choices": {}} for n, l in (("c", label), ("s", "Seeing?"), ("h", "Hearing?"))]
+            for answer, points in (("No, no difficulty", 0.0), ("Yes, some difficulty", 1.0), ("Yes, a lot of difficulty", 2.0),
+                                   ("Cannot do at all", 3.0), (lot_ar, 2.0), (cannot_ar, 3.0)):
+                # A file that gives these answers 5 doesn't change it.
+                lookup = {k: 5.0 if v >= 2 else v for k, v in self.LOOKUP.items()}
+                row = kobo_scoring.calculate_scores(
+                    questions, [{"c": answer, "s": "Cannot do at all", "h": "Yes, a lot of difficulty"}], lookup)["rows"][0]
+                self.assertEqual((row[label], row["Total Score"]), (points, 5.0 + points), answer)
+
+    def test_none_of_them_adds_nothing(self):
+        self.assertEqual(self._row("No, no difficulty", "Yes, some difficulty", None)["Total Score"], 1.0)
+
+
 class _SavedScoresCase(unittest.TestCase):
     """A temporary folder for the saved scores, and no Question Bank unless
     a test gives its own."""
@@ -260,7 +303,7 @@ class BaseExcelInTheOtherLanguageTest(_SavedScoresCase):
                 "بعض الصعوبة", "نعم, بعض الصعوبة", "لا أستطيع السمع إطلاقًا",
                 "نعم", "لا", "اقتراض", "لا يوجد", "أقل من 150 دولارًا",
             )[:11],
-            [0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 3.0, 1.0, 0.0, 1.0, 1.0],
+            [0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 5.0, 1.0, 0.0, 1.0, 1.0],
         )
 
     def test_an_answer_the_base_excel_doesnt_score_is_flagged_not_guessed(self):

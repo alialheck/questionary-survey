@@ -16,6 +16,9 @@ into one space-separated string with no separator to split on. Both are
 translated back to label(s) (using the question's choice list from the
 form definition) before matching against the reference; a select_multiple
 with several picks sums each one's score.
+
+"A lot of difficulty" and "Cannot do at all" answers are the exception: see
+SEVERE_DIFFICULTY_SCORE.
 """
 
 import json
@@ -428,7 +431,7 @@ _ANSWER_WORDINGS = {
     "كبار السن": ["عدد كبار السن"],
     "الأشخاص ذوو الإعاقة": ["الأشخاص ذوي الإعاقة"],
     "الناجون/الناجيات من حوادث العنف الجنسي والعنف القائم على النوع الاجتماعي أو التعذيب أو الاتجار بالبشر": ["الناجون/الناجيات من حوادث العنف الجنسي والعنف القائم على النوع الاجتماعي"],
-    "لا أستطيع القيام بذلك إطلاقًا": ["لا أستطيع الرؤية إطلاقًا", "لا أستطيع السمع إطلاقًا"],
+    "لا أستطيع القيام بذلك إطلاقًا": ["لا أستطيع الرؤية إطلاقًا", "لا أستطيع السمع إطلاقًا", "لا أستطيع التواصل إطلاقًا"],
 }
 _YES_NO_PREFIX = re.compile(r"^(?:yes|no|نعم|لا), (.+)$")
 
@@ -630,6 +633,40 @@ def _lookup_score(question_keys: List[str], alternatives: List[str], rules_looku
     return None
 
 
+# "Yes, a lot of difficulty" / "Cannot do at all" (seeing, hearing,
+# walking...), in both languages: worth SEVERE_DIFFICULTY_SCORE whatever the
+# scoring file gives them, and counted once per respondent - one such answer
+# or several, of either kind, add the same points to the total.
+SEVERE_DIFFICULTY_SCORE = 5.0
+_SEVERE_DIFFICULTY = re.compile(
+    r"^(?:(?:yes|نعم)[, ]+)?(?:a lot of difficulty|صعوبة كبيرة)$"
+    r"|^(?:no, )?cannot (?:do|see|hear|walk|communicate)(?: it| this| that)?(?: at all)?$"
+    r"|^لا [أا]ستطيع .*[إا]طلاق[اً]*$"
+)
+
+
+# The communicating question is the exception: its answers add up like any
+# other, at their own scores.
+_COMMUNICATING = re.compile(r"difficulty communicating|صعوبة في التواصل")
+_COMMUNICATING_LOT_SCORE = 2.0
+_COMMUNICATING_CANNOT_SCORE = 3.0
+
+
+def _communicating_score(alternatives: List[str]) -> float:
+    """The points of an answer _is_severe_difficulty() says yes to."""
+    is_lot = any("a lot of" in normalize_answer(label) or "صعوبة كبيرة" in label for label in alternatives)
+    return _COMMUNICATING_LOT_SCORE if is_lot else _COMMUNICATING_CANNOT_SCORE
+
+
+def _is_severe_difficulty(alternatives: List[str]) -> bool:
+    for label in alternatives:
+        answer = normalize_answer(label).rstrip(".")
+        # As in _lookup_score: the end of the question can come first.
+        if _SEVERE_DIFFICULTY.match(answer) or _SEVERE_DIFFICULTY.match(answer.rsplit(". ", 1)[-1]):
+            return True
+    return False
+
+
 # Kobo export columns that are about the submission, not an answer.
 _META_COLUMNS = {"start", "end", "today", "deviceid", "username", "simserial", "subscriberid", "phonenumber", "audit"}
 
@@ -755,6 +792,7 @@ def calculate_scores(
     for i, flat in enumerate(flattened, start=1):
         row: Dict[str, object] = {}
         total = 0.0
+        severe_difficulty = False
 
         for q, label in resolved:
             answer = flat.get(q["name"])
@@ -771,13 +809,20 @@ def calculate_scores(
                 continue
 
             matched_sum = 0.0
+            severe_here = False
+            communicating = any(_COMMUNICATING.search(key) for key in question_keys[label])
             unmatched_labels: List[str] = []
             for alternatives in labels:
                 points = _lookup_score(question_keys[label], alternatives, rules_lookup)
-                if points is not None:
-                    matched_sum += points
-                else:
+                if points is None:
                     unmatched_labels.append(alternatives[0])
+                elif _is_severe_difficulty(alternatives):
+                    if communicating:
+                        matched_sum += _communicating_score(alternatives)
+                    else:
+                        severe_here = True
+                else:
+                    matched_sum += points
 
             if unmatched_labels:
                 # At least one selection (or the whole answer, for a plain
@@ -789,10 +834,13 @@ def calculate_scores(
                 for u in unmatched_labels:
                     unmatched.append({"respondent": i, "question": label, "answer": u})
             else:
-                row[label] = matched_sum
+                row[label] = matched_sum + (SEVERE_DIFFICULTY_SCORE if severe_here else 0.0)
                 total += matched_sum
+                severe_difficulty = severe_difficulty or severe_here
                 matched_count += len(labels)
 
+        if severe_difficulty:
+            total += SEVERE_DIFFICULTY_SCORE
         row["Total Score"] = total
         rows.append(row)
 
