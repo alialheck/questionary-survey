@@ -177,11 +177,13 @@ class SevereDifficultyTest(unittest.TestCase):
 
 
 class AlreadyScoredTest(unittest.TestCase):
-    """Columns whose answers are already scores (0 to 3) join the total."""
+    """Columns whose answers are already scores (numbers) join the total."""
 
     BANK = [{"question_en": "How many people live in your household? (Household size)",
              "question_ar": "كم عدد الأفراد الذين يعيشون في أسرتك؟", "options_en": "Numeric", "options_ar": "رقم",
-             "qtype": "Number / رقم"}]
+             "qtype": "Number / رقم"},
+            {"question_en": "Average monthly personal income (USD)", "question_ar": "متوسط الدخل الشخصي الشهري",
+             "options_en": "<150\n150-300", "options_ar": "<150\n150-300", "qtype": "Select one / اختيار واحد"}]
 
     def _score(self, header, *rows, rules=(("Yes", 1), ("No", 0))):
         questions, submissions = kobo_scoring.read_responses(_xlsx([header, *rows]))
@@ -200,9 +202,21 @@ class AlreadyScoredTest(unittest.TestCase):
         result = self._score(["Seeing?", "Hearing?", "Debt"], ["Cannot do at all", "Cannot do at all", 2], rules=[("Cannot do at all", 3)])
         self.assertEqual(result["rows"][0]["Total Score"], 7.0)
 
+    def test_scores_have_no_range(self):
+        result = self._score(["Job?", "Main source of income", "Shelter"], ["Yes", 5, 12], ["No", 2.5, 100], ["Yes", -1, 0])
+        self.assertEqual([row["Total Score"] for row in result["rows"]], [18.0, 102.5, 0.0])
+        self.assertEqual(result["summary"]["already_scored"], ["Main source of income", "Shelter"])
+
+    def test_a_bank_question_with_choices_can_only_hold_scores(self):
+        for header in ("Average monthly personal income (USD)", "4- متوسط الدخل الشخصي الشهري؟"):
+            result = self._score(["Job?", header], ["Yes", 2])
+            self.assertEqual(result["rows"][0]["Total Score"], 3.0, header)
+
     def test_other_numbers_are_left_out(self):
         for header, *values in (
-            ("Score", 1, 4), ("Score", 1, "a lot"), ("Score", 1, 1.5), ("Score", 1, -1),  # not only 0 to 3
+            ("Score", 1, "a lot"), ("Score", 1, "nan"), ("Score", 1, "inf"), ("Contact", 70123456, 3123456),
+            ("Phone number", 1, 2), ("رقم الهاتف", 1, 2), ("ID number", 1, 2), ("Average monthly income (USD)", 150, 300),
+            ("متوسط الدخل الشهري", 150, 300), ("Year of arrival", 2014, 2016), ("How far is the market?", 3, 5),
             ("What is your age?", 1, 2), ("العمر", 1, 2), ("Family size", 2, 3), ("عدد أفراد الأسرة", 2, 3),
             ("5- How many people live in your household? (Household size) كم عدد الأفراد الذين يعيشون في أسرتك؟", 2, 3),
             ("كم عدد الأفراد الذين يعيشون في أسرتك؟", 2, 3), ("No.", 1, 2), ("ID", 1, 2), ("Total", 1, 2),

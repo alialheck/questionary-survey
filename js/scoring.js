@@ -538,7 +538,7 @@
     const already = data.summary.already_scored || [];
     dom.alreadyScoredNote.hidden = !already.length;
     dom.alreadyScoredNote.textContent = already.length
-      ? `Already scored in your file (0 to 3), added to the total as they are: ${already.join(" · ")}`
+      ? `Already scored in your file, added to the total as they are: ${already.join(" · ")}`
       : "";
 
     dom.unmatchedSection.hidden = data.unmatched.length === 0;

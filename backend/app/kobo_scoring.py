@@ -20,8 +20,8 @@ with several picks sums each one's score.
 "A lot of difficulty" and "Cannot do at all" answers are the exception: see
 SEVERE_DIFFICULTY_SCORE. Their "No" and "Some difficulty" answers score 0.
 
-A question the file doesn't score but whose answers are already scores (0 to
-3) is added to the total as it is: see _already_scored.
+A question the file doesn't score but whose answers are already scores
+(numbers) is added to the total as it is: see _already_scored.
 """
 
 import json
@@ -683,39 +683,53 @@ def _is_mild_difficulty(alternatives: List[str]) -> bool:
     return _answer_matches(_MILD_DIFFICULTY, alternatives)
 
 
-# Numbers that aren't scores even when a file happens to only hold 0 to 3:
-# quantities (the bank's number questions are left out too), row numbers and
-# an earlier total.
+# Numbers that aren't scores: quantities (the bank's number questions are
+# left out too), contact and ID numbers, places, row numbers and an earlier
+# total. "Income" alone isn't here: "Main source of income" can be scored.
 _NOT_A_SCORE = re.compile(
-    r"\bage\b|how old|(?:household|family) size|how many (?:people|persons|members|days)|\bnumber of days\b"
-    r"|كم عمر|العمر|حجم الأسرة|عدد (?:أفراد|الأفراد|أيام|الأيام)|كم يوم"
-    r"|^(?:#|no|nb|id|index|serial(?: number)?|total(?: score)?|م|رقم|الرقم|المجموع)$"
+    r"\bage\b|how old|\bbirth|(?:household|family) size|how many (?:people|persons|members|days)|\bnumber of days\b"
+    r"|(?:monthly|average|total|weekly|daily|yearly|annual).*\b(?:income|salary|expens\w*|spending)"
+    r"|\b(?:income|salary) (?:amount|in)\b|how much|\bamount\b|\bprice\b|\busd\b|\blbp\b"
+    r"|\bphone|\bmobile|\btelephone|whatsapp|contact number"
+    r"|\bid (?:number|no|card)\b|\b(?:case|file|registration|unhcr|beneficiary|respondent|questionnaire|form) (?:id|number|no|code)\b"
+    r"|latitude|longitude|altitude|\bgps\b|\byear\b|\bdate\b|how far|\bdistance\b|\barea of\b|\bpercent"
+    r"|كم عمر|العمر|الميلاد|حجم الأسرة|عدد (?:أفراد|الأفراد|أيام|الأيام)|كم يوم"
+    r"|الدخل الشهري|متوسط الدخل|المبلغ|هاتف|الهاتف|الجوال|واتساب|رقم (?:الهوية|الملف|التسجيل|الحالة|المستفيد)"
+    r"|خط (?:العرض|الطول)|تاريخ|المسافة|كم تبعد|المساحة|نسبة"
+    r"|^(?:#|no|nb|id|index|code|serial(?: number)?|total(?: score)?|م|رقم|الرقم|المجموع)$"
 )
+# A phone or ID number under a name the words above don't know.
+_LONGEST_SCORE_DIGITS = 4
 
 
-def _bank_number_questions() -> Set[str]:
-    return {
-        question_key(row[column])
-        for row in _bank_rows() if str(row.get("qtype") or "").lower().startswith("number")
-        for column in ("question_en", "question_ar") if row.get(column)
-    }
+def _bank_questions_by_kind() -> Tuple[Set[str], Set[str]]:
+    """The bank's number questions, and its questions with a choice list -
+    whose numbers can only be scores, whatever the question is about."""
+    kinds: Dict[str, Set[str]] = {"number": set(), "select": set()}
+    for row in _bank_rows():
+        kind = str(row.get("qtype") or "").split(" ")[0].lower()
+        if kind in kinds:
+            kinds[kind].update(question_key(row[c]) for c in ("question_en", "question_ar") if row.get(c))
+    return kinds["number"], kinds["select"]
 
 
 def _score_number(answer: object) -> Optional[float]:
-    """0, 1, 2 or 3 (also as "2" or "2.0"), else None."""
     number = _number(answer)
-    return number if number in (0, 1, 2, 3) else None
+    return number if number is not None and abs(number) < 10 ** _LONGEST_SCORE_DIGITS else None  # nan, inf: None
 
 
-def _already_scored(question_keys: List[str], answers: List[object], number_questions: Set[str]) -> bool:
-    """A question answered only with 0 to 3 - scored before the file was
+def _already_scored(
+    question_keys: List[str], answers: List[object], number_questions: Set[str], choice_questions: Set[str]
+) -> bool:
+    """A question answered only with numbers - scored before the file was
     uploaded - rather than a quantity such as the household size."""
     if not answers or any(_score_number(answer) is None for answer in answers):
         return False
     # "in": a form's label can hold the question in both languages.
-    return not any(
-        _NOT_A_SCORE.search(key) or any(number in key for number in number_questions) for key in question_keys
-    )
+    named = lambda bank: any(question in key for key in question_keys for question in bank)
+    if named(number_questions):
+        return False
+    return named(choice_questions) or not any(_NOT_A_SCORE.search(key) for key in question_keys)
 
 
 # Kobo export columns that are about the submission, not an answer.
@@ -832,13 +846,14 @@ def calculate_scores(
                 if flat.get(q["name"]) not in (None, "")
             )
 
-    number_questions = _bank_number_questions()
+    number_questions, choice_questions = _bank_questions_by_kind()
     already_scored = [
         label for q, label in resolved
         if not has_rules[label] and q.get("type") in (None, "integer") and _already_scored(
             question_keys[label],
             [flat[q["name"]] for flat in flattened if flat.get(q["name"]) not in (None, "")],
             number_questions,
+            choice_questions,
         )
     ]
 
