@@ -176,6 +176,47 @@ class SevereDifficultyTest(unittest.TestCase):
         self.assertEqual(self._row("No, no difficulty", "Yes, some difficulty", None)["Total Score"], 0.0)
 
 
+class AlreadyScoredTest(unittest.TestCase):
+    """Columns whose answers are already scores (0 to 3) join the total."""
+
+    BANK = [{"question_en": "How many people live in your household? (Household size)",
+             "question_ar": "كم عدد الأفراد الذين يعيشون في أسرتك؟", "options_en": "Numeric", "options_ar": "رقم",
+             "qtype": "Number / رقم"}]
+
+    def _score(self, header, *rows, rules=(("Yes", 1), ("No", 0))):
+        questions, submissions = kobo_scoring.read_responses(_xlsx([header, *rows]))
+        lookup = {kobo_scoring.normalize_answer(a): float(s) for a, s in rules}
+        with patch.object(kobo_scoring, "_bank_rows", return_value=self.BANK):
+            return kobo_scoring.calculate_scores(questions, submissions, lookup)
+
+    def test_numbers_are_added_to_the_questions_the_file_scores(self):
+        result = self._score(["Name", "Job?", "Shelter", "Debt"], ["Rana", "Yes", 3, "2"], ["Eva", "No", 0, 1], ["Ali", "Yes", None, 2.0])
+        self.assertEqual([row["Total Score"] for row in result["rows"]], [6.0, 1.0, 3.0])
+        self.assertEqual([row["Shelter"] for row in result["rows"]], [3.0, 0.0, None])
+        self.assertEqual(result["summary"]["already_scored"], ["Shelter", "Debt"])
+        self.assertEqual(result["unmatched"], [])
+
+    def test_severe_difficulty_still_counts_once_next_to_them(self):
+        result = self._score(["Seeing?", "Hearing?", "Debt"], ["Cannot do at all", "Cannot do at all", 2], rules=[("Cannot do at all", 3)])
+        self.assertEqual(result["rows"][0]["Total Score"], 7.0)
+
+    def test_other_numbers_are_left_out(self):
+        for header, *values in (
+            ("Score", 1, 4), ("Score", 1, "a lot"), ("Score", 1, 1.5), ("Score", 1, -1),  # not only 0 to 3
+            ("What is your age?", 1, 2), ("العمر", 1, 2), ("Family size", 2, 3), ("عدد أفراد الأسرة", 2, 3),
+            ("5- How many people live in your household? (Household size) كم عدد الأفراد الذين يعيشون في أسرتك؟", 2, 3),
+            ("كم عدد الأفراد الذين يعيشون في أسرتك؟", 2, 3), ("No.", 1, 2), ("ID", 1, 2), ("Total", 1, 2),
+        ):
+            result = self._score(["Job?", header], *[["Yes", value] for value in values])
+            self.assertEqual(result["summary"]["already_scored"], [], (header, values))
+            self.assertEqual([row["Total Score"] for row in result["rows"]], [1.0, 1.0], (header, values))
+
+    def test_a_number_the_file_scores_keeps_the_files_score(self):
+        result = self._score(["Name", "Children"], ["Rana", 1], ["Eva", 2], rules=[("1", 10), ("2", 20)])
+        self.assertEqual([row["Total Score"] for row in result["rows"]], [10.0, 20.0])
+        self.assertEqual(result["summary"]["already_scored"], [])
+
+
 class _SavedScoresCase(unittest.TestCase):
     """A temporary folder for the saved scores, and no Question Bank unless
     a test gives its own."""

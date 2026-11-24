@@ -19,6 +19,9 @@ with several picks sums each one's score.
 
 "A lot of difficulty" and "Cannot do at all" answers are the exception: see
 SEVERE_DIFFICULTY_SCORE. Their "No" and "Some difficulty" answers score 0.
+
+A question the file doesn't score but whose answers are already scores (0 to
+3) is added to the total as it is: see _already_scored.
 """
 
 import json
@@ -680,6 +683,41 @@ def _is_mild_difficulty(alternatives: List[str]) -> bool:
     return _answer_matches(_MILD_DIFFICULTY, alternatives)
 
 
+# Numbers that aren't scores even when a file happens to only hold 0 to 3:
+# quantities (the bank's number questions are left out too), row numbers and
+# an earlier total.
+_NOT_A_SCORE = re.compile(
+    r"\bage\b|how old|(?:household|family) size|how many (?:people|persons|members|days)|\bnumber of days\b"
+    r"|كم عمر|العمر|حجم الأسرة|عدد (?:أفراد|الأفراد|أيام|الأيام)|كم يوم"
+    r"|^(?:#|no|nb|id|index|serial(?: number)?|total(?: score)?|م|رقم|الرقم|المجموع)$"
+)
+
+
+def _bank_number_questions() -> Set[str]:
+    return {
+        question_key(row[column])
+        for row in _bank_rows() if str(row.get("qtype") or "").lower().startswith("number")
+        for column in ("question_en", "question_ar") if row.get(column)
+    }
+
+
+def _score_number(answer: object) -> Optional[float]:
+    """0, 1, 2 or 3 (also as "2" or "2.0"), else None."""
+    number = _number(answer)
+    return number if number in (0, 1, 2, 3) else None
+
+
+def _already_scored(question_keys: List[str], answers: List[object], number_questions: Set[str]) -> bool:
+    """A question answered only with 0 to 3 - scored before the file was
+    uploaded - rather than a quantity such as the household size."""
+    if not answers or any(_score_number(answer) is None for answer in answers):
+        return False
+    # "in": a form's label can hold the question in both languages.
+    return not any(
+        _NOT_A_SCORE.search(key) or any(number in key for number in number_questions) for key in question_keys
+    )
+
+
 # Kobo export columns that are about the submission, not an answer.
 _META_COLUMNS = {"start", "end", "today", "deviceid", "username", "simserial", "subscriberid", "phonenumber", "audit"}
 
@@ -748,7 +786,7 @@ def calculate_scores(
       "columns": [...],            # ordered output column headers
       "rows": [...],                # one dict per respondent, keyed by `columns`
       "unmatched": [...],           # [{"respondent": n, "question": ..., "answer": ...}]
-      "summary": {"respondents", "questions", "matched", "unmatched"},
+      "summary": {"respondents", "questions", "matched", "unmatched", "already_scored"},
     }
     Every value is JSON-safe (str/float/int/None) for both the API preview
     and as the source data for the downloadable workbook.
@@ -794,6 +832,16 @@ def calculate_scores(
                 if flat.get(q["name"]) not in (None, "")
             )
 
+    number_questions = _bank_number_questions()
+    already_scored = [
+        label for q, label in resolved
+        if not has_rules[label] and q.get("type") in (None, "integer") and _already_scored(
+            question_keys[label],
+            [flat[q["name"]] for flat in flattened if flat.get(q["name"]) not in (None, "")],
+            number_questions,
+        )
+    ]
+
     columns: List[str] = [label for _, label in resolved]
     columns.append("Total Score")
 
@@ -810,6 +858,10 @@ def calculate_scores(
         for q, label in resolved:
             answer = flat.get(q["name"])
 
+            if label in already_scored and answer not in (None, ""):
+                row[label] = _score_number(answer)
+                total += row[label]
+                continue
             if not has_rules[label]:
                 row[label] = answer if answer not in (None, "") else None
                 continue
@@ -866,6 +918,7 @@ def calculate_scores(
             "questions": len(questions),
             "matched": matched_count,
             "unmatched": unmatched_count,
+            "already_scored": already_scored,  # questions added to the total as they were
         },
     }
 
