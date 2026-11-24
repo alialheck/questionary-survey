@@ -18,7 +18,7 @@ form definition) before matching against the reference; a select_multiple
 with several picks sums each one's score.
 
 "A lot of difficulty" and "Cannot do at all" answers are the exception: see
-SEVERE_DIFFICULTY_SCORE.
+SEVERE_DIFFICULTY_SCORE. Their "No" and "Some difficulty" answers score 0.
 """
 
 import json
@@ -643,6 +643,11 @@ _SEVERE_DIFFICULTY = re.compile(
     r"|^(?:no, )?cannot (?:do|see|hear|walk|communicate)(?: it| this| that)?(?: at all)?$"
     r"|^لا [أا]ستطيع .*[إا]طلاق[اً]*$"
 )
+# The same questions' other two answers are worth nothing, whatever the
+# scoring file gives them.
+_MILD_DIFFICULTY = re.compile(
+    r"^(?:(?:yes|no|نعم|لا)[, ]+)?(?:(?:some|no) difficulty|بعض الصعوبة|لا توجد صعوبة)$"
+)
 
 
 # The communicating question is the exception: its answers add up like any
@@ -658,13 +663,21 @@ def _communicating_score(alternatives: List[str]) -> float:
     return _COMMUNICATING_LOT_SCORE if is_lot else _COMMUNICATING_CANNOT_SCORE
 
 
-def _is_severe_difficulty(alternatives: List[str]) -> bool:
+def _answer_matches(pattern: "re.Pattern", alternatives: List[str]) -> bool:
     for label in alternatives:
         answer = normalize_answer(label).rstrip(".")
         # As in _lookup_score: the end of the question can come first.
-        if _SEVERE_DIFFICULTY.match(answer) or _SEVERE_DIFFICULTY.match(answer.rsplit(". ", 1)[-1]):
+        if pattern.match(answer) or pattern.match(answer.rsplit(". ", 1)[-1]):
             return True
     return False
+
+
+def _is_severe_difficulty(alternatives: List[str]) -> bool:
+    return _answer_matches(_SEVERE_DIFFICULTY, alternatives)
+
+
+def _is_mild_difficulty(alternatives: List[str]) -> bool:
+    return _answer_matches(_MILD_DIFFICULTY, alternatives)
 
 
 # Kobo export columns that are about the submission, not an answer.
@@ -821,7 +834,7 @@ def calculate_scores(
                         matched_sum += _communicating_score(alternatives)
                     else:
                         severe_here = True
-                else:
+                elif communicating or not _is_mild_difficulty(alternatives):
                     matched_sum += points
 
             if unmatched_labels:

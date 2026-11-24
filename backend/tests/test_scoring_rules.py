@@ -143,10 +143,19 @@ class SevereDifficultyTest(unittest.TestCase):
                         ["Difficulty hearing. Cannot do at all"]):
             self.assertEqual(self._row(*answers)["Total Score"], 5.0, answers)
 
-    def test_other_answers_still_add_up(self):
+    def test_mild_answers_add_nothing_next_to_severe_ones(self):
         row = self._row("Yes, a lot of difficulty", "Yes, some difficulty", "Cannot do at all", "Yes, some difficulty")
-        self.assertEqual([row[f"Q{i}"] for i in range(4)], [5.0, 1.0, 5.0, 1.0])
-        self.assertEqual(row["Total Score"], 7.0)
+        self.assertEqual([row[f"Q{i}"] for i in range(4)], [5.0, 0.0, 5.0, 0.0])
+        self.assertEqual(row["Total Score"], 5.0)
+
+    def test_no_and_some_difficulty_are_worth_nothing(self):
+        answers = ["No, no difficulty", "Yes, some difficulty", "some difficulty", "لا، لا توجد صعوبة",
+                   "نعم،بعض الصعوبة", "بعض الصعوبة", "Difficulty seeing. Yes, some difficulty"]
+        lookup = {kobo_scoring.normalize_answer(a): 1.0 for a in answers}  # whatever the file says
+        for answer in answers:
+            questions = [{"name": "q", "label": "Seeing?", "type": None, "choices": {}}]
+            result = kobo_scoring.calculate_scores(questions, [{"q": answer}], lookup)
+            self.assertEqual((result["rows"][0]["Seeing?"], result["unmatched"]), (0.0, []), answer)
 
     def test_the_communicating_question_scores_2_and_3_on_top(self):
         english = ("Using your usual (customary) language, do you have difficulty communicating, "
@@ -164,7 +173,7 @@ class SevereDifficultyTest(unittest.TestCase):
                 self.assertEqual((row[label], row["Total Score"]), (points, 5.0 + points), answer)
 
     def test_none_of_them_adds_nothing(self):
-        self.assertEqual(self._row("No, no difficulty", "Yes, some difficulty", None)["Total Score"], 1.0)
+        self.assertEqual(self._row("No, no difficulty", "Yes, some difficulty", None)["Total Score"], 0.0)
 
 
 class _SavedScoresCase(unittest.TestCase):
@@ -303,7 +312,7 @@ class BaseExcelInTheOtherLanguageTest(_SavedScoresCase):
                 "بعض الصعوبة", "نعم, بعض الصعوبة", "لا أستطيع السمع إطلاقًا",
                 "نعم", "لا", "اقتراض", "لا يوجد", "أقل من 150 دولارًا",
             )[:11],
-            [0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 5.0, 1.0, 0.0, 1.0, 1.0],
+            [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 5.0, 1.0, 0.0, 1.0, 1.0],
         )
 
     def test_an_answer_the_base_excel_doesnt_score_is_flagged_not_guessed(self):
@@ -359,7 +368,7 @@ class ResponsesFileTest(unittest.TestCase):
 
         _rules, lookup, _warnings = kobo_scoring.parse_scoring_rules(scoring)
         result = kobo_scoring.calculate_scores(questions, submissions, lookup)
-        self.assertEqual([row["Total Score"] for row in result["rows"]], [2.0, 1.0])
+        self.assertEqual([row["Total Score"] for row in result["rows"]], [2.0, 0.0])
         self.assertEqual(result["rows"][0]["Name"], "Rana")  # unscored columns are kept as they are
         self.assertEqual(result["unmatched"], [])
 
