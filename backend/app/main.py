@@ -417,6 +417,7 @@ def delete_account(user_id: int, request: Request):
         auth.delete_user(user_id)
     except auth.AuthError as error:
         raise HTTPException(status_code=400, detail=str(error))
+    kobo_scoring.delete_workspace(user_id)
     return {"status": "deleted"}
 
 
@@ -735,13 +736,14 @@ def generate_pdf(payload: QuestionnaireRequest):
     return _file_response(pdf_bytes, filename, "application/pdf")
 
 
-def _saved_scores() -> dict:
-    """The saved scores as two separate things: the uploaded workbook, and
-    the answers the user typed."""
+def _saved_scores(user_id: int) -> dict:
+    """This user's saved scores as two separate things: the uploaded
+    workbook, and the answers they typed."""
     saved_file = None
-    if kobo_scoring.reference_exists():
+    reference = kobo_scoring.find_reference(user_id)
+    if reference is not None:
         try:
-            file_bytes, meta = kobo_scoring.load_reference()
+            file_bytes, meta = reference
             rules, _lookup, warnings = kobo_scoring.parse_scoring_rules(file_bytes)
             saved_file = {
                 "filename": meta.get("original_filename") or "scoring-reference.xlsx",
@@ -751,7 +753,7 @@ def _saved_scores() -> dict:
             }
         except kobo_scoring.ScoringError:
             pass
-    return {"file": saved_file, "added": kobo_scoring.load_added_scores()}
+    return {"file": saved_file, "added": kobo_scoring.load_added_scores(user_id)}
 
 
 @app.post("/api/scoring/rules-preview")
@@ -769,6 +771,7 @@ async def preview_scoring_rules(file: UploadFile = File(...)):
 
 @app.post("/api/scoring/save")
 async def save_scoring(
+    request: Request,
     added: str = Form("[]"),
     remove_file: bool = Form(False),
     file: Optional[UploadFile] = File(None),
@@ -776,7 +779,9 @@ async def save_scoring(
     """The Add Score popup's Done: saves the typed answers, and replaces or
     removes the saved workbook only if `file` / `remove_file` says so - a
     saved workbook is otherwise left exactly as it was uploaded. Everything
-    is checked before anything is written."""
+    is checked before anything is written. Like everything saved for
+    scoring, it's in the user's own workspace: nobody else's changes."""
+    user_id = request.state.user["id"]
     try:
         rows = json.loads(added)
     except json.JSONDecodeError as error:
@@ -790,33 +795,33 @@ async def save_scoring(
             kobo_scoring.parse_scoring_rules(file_bytes)
     except kobo_scoring.ScoringError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
-    kobo_scoring.save_added_scores(clean)
+    kobo_scoring.save_added_scores(clean, user_id)
     if file_bytes is not None:
-        kobo_scoring.save_reference(file_bytes, file.filename or "scoring-reference.xlsx")
+        kobo_scoring.save_reference(file_bytes, file.filename or "scoring-reference.xlsx", user_id)
     elif remove_file:
-        kobo_scoring.delete_reference()
-    return _saved_scores()
+        kobo_scoring.delete_reference(user_id)
+    return _saved_scores(user_id)
 
 
 @app.get("/api/scoring/reference")
-def get_scoring_reference():
+def get_scoring_reference(request: Request):
     """Returns the saved workbook and typed answers, so the page can restore
     them on load instead of asking for them again every visit."""
-    return _saved_scores()
+    return _saved_scores(request.state.user["id"])
 
 
 @app.delete("/api/scoring/reference")
-def delete_scoring_reference():
-    """Deletes the saved workbook, if any. Typed answers are kept."""
-    kobo_scoring.delete_reference()
-    return _saved_scores()
+def delete_scoring_reference(request: Request):
+    """Deletes the user's saved workbook, if any. Typed answers are kept."""
+    kobo_scoring.delete_reference(request.state.user["id"])
+    return _saved_scores(request.state.user["id"])
 
 
 @app.delete("/api/scoring/added")
-def delete_added_scores():
-    """Deletes the typed answers, if any. The saved workbook is kept."""
-    kobo_scoring.delete_added_scores()
-    return _saved_scores()
+def delete_added_scores(request: Request):
+    """Deletes the user's typed answers, if any. The saved workbook is kept."""
+    kobo_scoring.delete_added_scores(request.state.user["id"])
+    return _saved_scores(request.state.user["id"])
 
 
 @app.post("/api/scoring/responses-preview")
@@ -836,14 +841,14 @@ async def preview_scoring_responses(file: UploadFile = File(...)):
 
 
 @app.post("/api/scoring/calculate")
-async def calculate_scoring(file: UploadFile = File(...)):
+async def calculate_scoring(request: Request, file: UploadFile = File(...)):
     """Scores an uploaded responses workbook (one row per respondent, one
-    column per question) against the saved workbook and typed answers,
+    column per question) against the user's saved workbook and typed answers,
     and returns both a preview of the results and the downloadable workbook
     (base64-encoded, so the whole result comes back in one round trip)."""
     try:
         questions, submissions = kobo_scoring.read_responses(await _read_limited(file))
-        lookup, warnings = kobo_scoring.load_scoring_lookup()
+        lookup, warnings = kobo_scoring.load_scoring_lookup(request.state.user["id"])
     except kobo_scoring.ScoringError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
 

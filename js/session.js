@@ -28,7 +28,12 @@
   var list = document.getElementById("userMenuList");
 
   // ---- Who is signed in --------------------------------------------------------
+  // Who is signed in, for pages that keep something per user in the browser.
+  var tellUser;
+  window.amelUser = new Promise(function (resolve) { tellUser = resolve; });
+
   function showUser(me) {
+    tellUser(me);
     var initial = me.username.charAt(0).toUpperCase();
     document.getElementById("userAvatar").textContent = initial;
     document.getElementById("userName").textContent = me.username;

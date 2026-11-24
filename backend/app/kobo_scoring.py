@@ -27,9 +27,11 @@ A question the file doesn't score but whose answers are already scores
 import json
 import math
 import re
+import shutil
 import sqlite3
 from datetime import datetime, timezone
 from io import BytesIO
+from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
 from openpyxl import Workbook, load_workbook
@@ -345,20 +347,52 @@ def parse_scoring_rules(file_bytes: bytes) -> Tuple[List[dict], Dict[object, flo
     return rules, lookup, warnings
 
 
-def save_reference(file_bytes: bytes, original_filename: str) -> None:
-    """Persists an uploaded scoring reference workbook to disk, replacing
-    whatever was saved before - so it's still there on the next page load
-    and doesn't need to be re-uploaded before every calculation. On the
-    cloud (MONGODB_URI) it goes to MongoDB's "scoring" collection instead."""
+# ---- saved scores: one workspace per user
+#
+# Everyone starts from the same scores (the starting set: user_id None, the
+# Excel and typed answers kept without a user) and changes only their own
+# copy. A user's own Excel / typed answers replace the starting ones for that
+# user alone, and so does deleting them - the deletion is saved as theirs, so
+# the starting set isn't touched and doesn't come back for them. The Excel
+# and the typed answers are separate: changing one leaves the other.
+#
+# On the cloud (MONGODB_URI) they're in MongoDB's "scoring" collection:
+# "reference" / "added_scores", or "reference:<user id>" / "added_scores:<user
+# id>". Locally, files in SCORING_REFERENCE_DIR or its users/<user id>.
+
+
+def _doc_id(name: str, user_id: Optional[int]) -> str:
+    return name if user_id is None else f"{name}:{int(user_id)}"
+
+
+def _paths(user_id: Optional[int]) -> Tuple[Path, Path, Path]:
+    """The Excel, its meta and the typed answers."""
+    if user_id is None:
+        return SCORING_REFERENCE_FILE, SCORING_REFERENCE_META, SCORING_ADDED_FILE
+    folder = SCORING_REFERENCE_DIR / "users" / str(int(user_id))
+    return tuple(folder / path.name for path in (SCORING_REFERENCE_FILE, SCORING_REFERENCE_META, SCORING_ADDED_FILE))
+
+
+def _read_json(path: Path, default):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return default
+
+
+def save_reference(file_bytes: bytes, original_filename: str, user_id: Optional[int] = None) -> None:
+    """Saves an uploaded scoring workbook, replacing the one this user had -
+    so it's there on the next page load and doesn't need to be uploaded
+    before every calculation."""
     meta = {"original_filename": original_filename, "uploaded_at": datetime.now(timezone.utc).isoformat()}
     if storage.using_mongo():
-        storage.database()["scoring"].replace_one(
-            {"_id": "reference"}, {"_id": "reference", "file": file_bytes, **meta}, upsert=True
-        )
+        doc_id = _doc_id("reference", user_id)
+        storage.database()["scoring"].replace_one({"_id": doc_id}, {"_id": doc_id, "file": file_bytes, **meta}, upsert=True)
         return
-    SCORING_REFERENCE_DIR.mkdir(parents=True, exist_ok=True)
-    SCORING_REFERENCE_FILE.write_bytes(file_bytes)
-    SCORING_REFERENCE_META.write_text(json.dumps(meta), encoding="utf-8")
+    file_path, meta_path, _added_path = _paths(user_id)
+    file_path.parent.mkdir(parents=True, exist_ok=True)
+    file_path.write_bytes(file_bytes)
+    meta_path.write_text(json.dumps(meta), encoding="utf-8")
 
 
 def clean_added_scores(rows: List[dict]) -> List[dict]:
@@ -380,38 +414,43 @@ def clean_added_scores(rows: List[dict]) -> List[dict]:
     return list(added.values())
 
 
-def save_added_scores(rows: List[dict]) -> None:
-    """Saves the typed answers (cleaned by clean_added_scores). The uploaded
-    workbook isn't touched."""
-    if not rows:
+def save_added_scores(rows: List[dict], user_id: Optional[int] = None) -> None:
+    """Saves this user's typed answers (cleaned by clean_added_scores); none
+    means they deleted them. The uploaded workbook isn't touched."""
+    if not rows and user_id is None:
         delete_added_scores()
         return
     if storage.using_mongo():
-        storage.database()["scoring"].replace_one(
-            {"_id": "added_scores"}, {"_id": "added_scores", "rows": rows}, upsert=True
-        )
+        doc_id = _doc_id("added_scores", user_id)
+        storage.database()["scoring"].replace_one({"_id": doc_id}, {"_id": doc_id, "rows": rows}, upsert=True)
         return
-    SCORING_REFERENCE_DIR.mkdir(parents=True, exist_ok=True)
-    SCORING_ADDED_FILE.write_text(json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8")
+    added_path = _paths(user_id)[2]
+    added_path.parent.mkdir(parents=True, exist_ok=True)
+    added_path.write_text(json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def load_added_scores() -> List[dict]:
-    if storage.using_mongo():
-        doc = storage.database()["scoring"].find_one({"_id": "added_scores"})
-        return list(doc["rows"]) if doc else []
-    if not SCORING_ADDED_FILE.exists():
-        return []
-    try:
-        return json.loads(SCORING_ADDED_FILE.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return []
+def load_added_scores(user_id: Optional[int] = None) -> List[dict]:
+    """This user's typed answers, or the starting ones if they never changed
+    them."""
+    for owner in dict.fromkeys((user_id, None)):
+        if storage.using_mongo():
+            doc = storage.database()["scoring"].find_one({"_id": _doc_id("added_scores", owner)})
+            if doc:
+                return list(doc["rows"])
+        else:
+            added_path = _paths(owner)[2]
+            if added_path.exists():
+                return _read_json(added_path, [])
+    return []
 
 
-def delete_added_scores() -> None:
-    if storage.using_mongo():
+def delete_added_scores(user_id: Optional[int] = None) -> None:
+    if user_id is not None:
+        save_added_scores([], user_id)  # theirs, and empty
+    elif storage.using_mongo():
         storage.database()["scoring"].delete_one({"_id": "added_scores"})
-        return
-    SCORING_ADDED_FILE.unlink(missing_ok=True)
+    else:
+        SCORING_ADDED_FILE.unlink(missing_ok=True)
 
 
 def apply_added_scores(lookup: Dict[object, float], added: List[dict]) -> Dict[object, float]:
@@ -506,55 +545,78 @@ def _with_translations(lookup: Dict[object, float]) -> Dict[object, float]:
     return expanded
 
 
-def load_scoring_lookup() -> Tuple[Dict[object, float], List[str]]:
-    """What a calculation scores with: the saved workbook (if any), also
-    matching its answers in the other language, and the typed answers (if
-    any) on top. Raises ScoringError if there's neither."""
-    added = load_added_scores()
+def load_scoring_lookup(user_id: Optional[int] = None) -> Tuple[Dict[object, float], List[str]]:
+    """What this user's calculation scores with: the saved workbook (if any),
+    also matching its answers in the other language, and the typed answers
+    (if any) on top. Raises ScoringError if there's neither."""
+    added = load_added_scores(user_id)
+    reference = find_reference(user_id)
     lookup: Dict[object, float] = {}
     warnings: List[str] = []
-    if reference_exists():
-        file_bytes, _meta = load_reference()
-        _rules, lookup, warnings = parse_scoring_rules(file_bytes)
+    if reference is not None:
+        _rules, lookup, warnings = parse_scoring_rules(reference[0])
         lookup = _with_translations(lookup)
     elif not added:
         raise ScoringError("No scores have been added yet.")
     return apply_added_scores(lookup, added), warnings
 
 
-def reference_exists() -> bool:
-    if storage.using_mongo():
-        return storage.database()["scoring"].count_documents({"_id": "reference"}) > 0
-    return SCORING_REFERENCE_FILE.exists()
+def find_reference(user_id: Optional[int] = None) -> Optional[Tuple[bytes, dict]]:
+    """(file_bytes, meta) of this user's workbook - the starting one if they
+    never changed it - or None if there isn't one."""
+    for owner in dict.fromkeys((user_id, None)):
+        if storage.using_mongo():
+            doc = storage.database()["scoring"].find_one({"_id": _doc_id("reference", owner)})
+            if doc:
+                if doc.get("deleted"):
+                    return None
+                return bytes(doc["file"]), {"original_filename": doc.get("original_filename"), "uploaded_at": doc.get("uploaded_at")}
+        else:
+            file_path, meta_path, _added_path = _paths(owner)
+            meta = _read_json(meta_path, {})
+            if meta.get("deleted"):
+                return None
+            if file_path.exists():
+                return file_path.read_bytes(), meta
+    return None
 
 
-def load_reference() -> Tuple[bytes, dict]:
-    """Returns (file_bytes, meta) for the persisted reference. Raises
-    ScoringError if none has been uploaded yet."""
-    if storage.using_mongo():
-        doc = storage.database()["scoring"].find_one({"_id": "reference"})
-        if not doc:
-            raise ScoringError("No scoring reference has been uploaded yet.")
-        return bytes(doc["file"]), {"original_filename": doc.get("original_filename"), "uploaded_at": doc.get("uploaded_at")}
-    if not SCORING_REFERENCE_FILE.exists():
+def reference_exists(user_id: Optional[int] = None) -> bool:
+    return find_reference(user_id) is not None
+
+
+def load_reference(user_id: Optional[int] = None) -> Tuple[bytes, dict]:
+    """find_reference(), raising ScoringError if there isn't one."""
+    reference = find_reference(user_id)
+    if reference is None:
         raise ScoringError("No scoring reference has been uploaded yet.")
-
-    meta: dict = {}
-    if SCORING_REFERENCE_META.exists():
-        try:
-            meta = json.loads(SCORING_REFERENCE_META.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            meta = {}
-
-    return SCORING_REFERENCE_FILE.read_bytes(), meta
+    return reference
 
 
-def delete_reference() -> None:
+def delete_reference(user_id: Optional[int] = None) -> None:
     if storage.using_mongo():
-        storage.database()["scoring"].delete_one({"_id": "reference"})
+        scoring, doc_id = storage.database()["scoring"], _doc_id("reference", user_id)
+        if user_id is None:
+            scoring.delete_one({"_id": doc_id})
+        else:
+            scoring.replace_one({"_id": doc_id}, {"_id": doc_id, "deleted": True}, upsert=True)
         return
-    SCORING_REFERENCE_FILE.unlink(missing_ok=True)
-    SCORING_REFERENCE_META.unlink(missing_ok=True)
+    file_path, meta_path, _added_path = _paths(user_id)
+    if user_id is None:
+        meta_path.unlink(missing_ok=True)
+    else:
+        meta_path.parent.mkdir(parents=True, exist_ok=True)
+        meta_path.write_text(json.dumps({"deleted": True}), encoding="utf-8")
+    file_path.unlink(missing_ok=True)
+
+
+def delete_workspace(user_id: int) -> None:
+    """Drops a removed account's own scores. The starting set stays."""
+    if storage.using_mongo():
+        storage.database()["scoring"].delete_many(
+            {"_id": {"$in": [_doc_id("reference", user_id), _doc_id("added_scores", user_id)]}})
+        return
+    shutil.rmtree(_paths(user_id)[0].parent, ignore_errors=True)
 
 
 def _flatten(submission: dict) -> Dict[str, object]:

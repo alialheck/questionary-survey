@@ -19,7 +19,7 @@ first. Two facts there change what you might expect.
 | What | Locally (your PC) | In the cloud |
 |---|---|---|
 | Accounts, access requests, sign-ins, password resets | `backend/data/auth/users.sqlite3` | MongoDB collections `users`, `sessions`, `password_resets`, `counters` |
-| Scoring page: saved Excel + typed scores | `backend/data/scoring_reference/` | MongoDB collection `scoring` |
+| Scoring page: saved Excel + typed scores (the starting set, plus each user's own changes) | `backend/data/scoring_reference/` | MongoDB collection `scoring` |
 | Question bank | Bundled Excel + a cache rebuilt on start | Same (inside the image) |
 | Uploaded files (Immediate Generating, Scoring responses) | Never saved | Never saved |
 

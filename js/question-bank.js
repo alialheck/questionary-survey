@@ -3,8 +3,8 @@
    at a time.
 
    UI-only for now: nothing here is sent to the server yet. Manually-added
-   questions are kept in a "pending" list (persisted to localStorage so a
-   refresh doesn't lose them) and an uploaded Excel file is just staged for
+   questions are kept in a "pending" list (persisted to localStorage, for
+   each user apart, so a refresh doesn't lose them) and an uploaded Excel file is just staged for
    review - both "Submit to database" actions are stubs that explain the
    backend isn't wired up yet, rather than pretending to save anything.
    Uses js/common.js for $, $$, el, icon, clear, plural, toast.
@@ -13,7 +13,8 @@
 (function () {
   "use strict";
 
-  const PENDING_STORAGE_KEY = "qb-pending-questions";
+  const PENDING_STORAGE_KEY = "qb-pending-questions"; // + ":<username>"
+  let storageKey = null; // known once session.js says who is signed in
 
   const TYPE_LABELS = {
     text: "Text",
@@ -28,7 +29,11 @@
 
   function loadPending() {
     try {
-      const raw = window.localStorage.getItem(PENDING_STORAGE_KEY);
+      // A list from before it was kept per user goes to the first who opens it.
+      const old = window.localStorage.getItem(PENDING_STORAGE_KEY);
+      if (old && !window.localStorage.getItem(storageKey)) window.localStorage.setItem(storageKey, old);
+      if (old) window.localStorage.removeItem(PENDING_STORAGE_KEY);
+      const raw = window.localStorage.getItem(storageKey);
       const parsed = raw ? JSON.parse(raw) : [];
       return Array.isArray(parsed) ? parsed : [];
     } catch (_) {
@@ -37,8 +42,9 @@
   }
 
   function savePending() {
+    if (!storageKey) return;
     try {
-      window.localStorage.setItem(PENDING_STORAGE_KEY, JSON.stringify(state.pending));
+      window.localStorage.setItem(storageKey, JSON.stringify(state.pending));
     } catch (_) {
       /* private browsing / storage disabled - the list still works for this session */
     }
@@ -47,7 +53,7 @@
   const state = {
     tab: "excel",
     excelFile: null,
-    pending: loadPending(),
+    pending: [],
   };
 
   const dom = {
@@ -351,4 +357,10 @@
 
   selectTab(state.tab);
   renderPending();
+  window.amelUser.then((me) => {
+    storageKey = `${PENDING_STORAGE_KEY}:${me.username}`;
+    state.pending = [...loadPending(), ...state.pending]; // plus any added before this was known
+    savePending();
+    renderPending();
+  });
 })();
